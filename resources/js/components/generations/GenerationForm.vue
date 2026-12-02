@@ -51,6 +51,8 @@ const acknowledged = ref('');
 /** The parameters the current estimate was quoted for: Generate stays off until the quote matches the form. */
 const quotedFor = ref('');
 const promptInput = useTemplateRef<HTMLTextAreaElement>('promptInput');
+const estimatePanel =
+    useTemplateRef<InstanceType<typeof EstimatePanel>>('estimatePanel');
 
 /** Pixelforge counts Unicode code points; String.length and maxlength count UTF-16 units, so emoji would count twice. */
 const promptLength = computed(() => Array.from(form.prompt.trim()).length);
@@ -163,6 +165,12 @@ function submit(): void {
             },
         },
     );
+}
+
+function showEstimate(): void {
+    (estimatePanel.value?.$el as HTMLElement | undefined)?.scrollIntoView({
+        block: 'start',
+    });
 }
 
 function addReference(): void {
@@ -335,6 +343,8 @@ defineExpose({ prefill });
         </fieldset>
 
         <EstimatePanel
+            ref="estimatePanel"
+            class="scroll-mt-4"
             :state="estimateState"
             :estimate="estimate"
             :size="form.size"
@@ -344,7 +354,18 @@ defineExpose({ prefill });
             "
         />
 
-        <div class="grid gap-2">
+        <!-- On phones the price and the button stay pinned together at the bottom of the screen. -->
+        <div
+            class="grid gap-2 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:border-t max-md:bg-background/95 max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:shadow-lg max-md:backdrop-blur"
+        >
+            <button
+                v-if="estimate && estimateState === 'ready'"
+                type="button"
+                class="text-left text-xs text-muted-foreground underline underline-offset-4 md:hidden"
+                @click="showEstimate"
+            >
+                {{ estimate.min }} – {{ estimate.max }} · price details
+            </button>
             <Button
                 type="submit"
                 size="lg"

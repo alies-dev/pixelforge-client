@@ -2,7 +2,7 @@
 import { HttpCancelledError } from '@inertiajs/core';
 import { useForm, useHttp } from '@inertiajs/vue3';
 import { Check, Plus, X } from '@lucide/vue';
-import { useDebounceFn } from '@vueuse/core';
+import { useDebounceFn, useNow } from '@vueuse/core';
 import {
     computed,
     nextTick,
@@ -58,8 +58,15 @@ const estimatePanel =
 const promptLength = computed(() => Array.from(form.prompt.trim()).length);
 const params = computed(() => JSON.stringify(form.data()));
 const isRepeat = computed(() => submittedFor.value === params.value);
+/** After a 429, Generate stays off until the server's Retry-After has passed. */
+const throttledUntil = ref(0);
+const now = useNow();
+const throttledFor = computed(() =>
+    Math.max(0, Math.ceil((throttledUntil.value - now.value.getTime()) / 1000)),
+);
 const canGenerate = computed(
     () =>
+        throttledFor.value === 0 &&
         estimateState.value === 'ready' &&
         quotedFor.value === params.value &&
         !form.processing,
@@ -151,8 +158,15 @@ function submit(): void {
             },
             onHttpException: (response) => {
                 if (response.status === 429) {
+                    const seconds = Number.parseInt(
+                        response.headers['retry-after'] ?? '',
+                        10,
+                    );
+                    throttledUntil.value =
+                        Date.now() +
+                        (Number.isFinite(seconds) ? seconds : 60) * 1000;
                     submitMessage.value =
-                        'Too many submissions. Try again in a minute.';
+                        'That is 10 images in a minute, the most we send at once.';
 
                     return false;
                 }
@@ -373,10 +387,15 @@ defineExpose({ prefill });
                 :disabled="!canGenerate"
             >
                 <Spinner v-if="form.processing" />
-                {{ isRepeat ? 'Generate another' : 'Generate' }}
-                <template v-if="canGenerate && estimate">
-                    · at most {{ estimate.max }}</template
-                >
+                <template v-if="throttledFor > 0">
+                    Try again in {{ throttledFor }} s
+                </template>
+                <template v-else>
+                    {{ isRepeat ? 'Generate another' : 'Generate' }}
+                    <template v-if="canGenerate && estimate">
+                        · at most {{ estimate.max }}</template
+                    >
+                </template>
             </Button>
             <p
                 v-if="acknowledged"
@@ -394,7 +413,7 @@ defineExpose({ prefill });
                 </button>
             </p>
             <InputError :message="error('quoted_max_n')" />
-            <InputError :message="submitMessage" />
+            <InputError v-if="throttledFor > 0" :message="submitMessage" />
         </div>
     </form>
 </template>

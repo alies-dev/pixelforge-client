@@ -62,6 +62,16 @@ it('lists only the user\'s own generations, newest first, with display-ready mon
         ->where('generations.0.failure', null));
 });
 
+it('says when an in-flight generation got its slot, so the page can tell a slow one from a queued one', function () {
+    $user = User::factory()->create();
+    Generation::factory()->submitting()->for($user)->create(['claimed_at' => '2026-12-02 21:47:00']);
+    Generation::factory()->for($user)->create(['created_at' => now()->subMinute()]);
+
+    $this->actingAs($user)->get('/generations')->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('generations.0.claimed_at', '2026-12-02T21:47:00Z')
+        ->where('generations.1.claimed_at', null));
+});
+
 it('tells the user what to do next after a failure', function (string $code, string $action, ?string $resetsAt) {
     $user = User::factory()->create();
     Generation::factory()->failed($code)->for($user)->create(['completed_at' => '2026-12-02 21:47:00']);

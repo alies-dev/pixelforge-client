@@ -59,6 +59,8 @@ export type Generation = GenerationParams & {
     charge: { amount: string; exact: string; capped: boolean } | null;
     image_url: string | null;
     created_at: string;
+    /** When it got one of Pixelforge's slots; null while waiting for one. */
+    claimed_at: string | null;
 };
 
 export const FINAL_STATUSES: GenerationStatus[] = ['succeeded', 'failed'];

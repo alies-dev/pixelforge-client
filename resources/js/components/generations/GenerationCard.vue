@@ -22,7 +22,7 @@ const STATUS: Record<
 > = {
     waiting: {
         badge: 'Queued',
-        detail: 'Waiting for a free slot',
+        detail: '',
         tone: 'bg-secondary text-secondary-foreground',
     },
     submitting: {
@@ -63,7 +63,45 @@ const inFlight = computed(
     () => !['succeeded', 'failed'].includes(props.generation.status),
 );
 const createdAgo = useTimeAgo(() => props.generation.created_at);
-const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) });
+// Ticks every second while the card can still change, every minute after (the daily reset countdown).
+const now = useNow({
+    scheduler: (tick) =>
+        useIntervalFn(tick, () => (inFlight.value ? 1000 : 60_000)),
+});
+
+const SLOW_AFTER_SECONDS = 45;
+
+const steps = ['Waiting for a slot', 'Generating', 'Done'];
+const step = computed(() => (props.generation.status === 'waiting' ? 0 : 1));
+
+function secondsSince(iso: string): number {
+    return Math.max(
+        0,
+        Math.floor((now.value.getTime() - Date.parse(iso)) / 1000),
+    );
+}
+
+/** "12 s", "1 min 05 s", "1 h 3 min" since the user pressed Generate. */
+const elapsed = computed(() => {
+    const seconds = secondsSince(props.generation.created_at);
+
+    if (seconds < 60) {
+        return `${seconds} s`;
+    }
+
+    if (seconds < 3600) {
+        return `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')} s`;
+    }
+
+    return `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`;
+});
+
+/** Waiting for a slot can take long when others are generating; once Pixelforge has it, 45 s is unusual. */
+const slow = computed(
+    () =>
+        props.generation.claimed_at !== null &&
+        secondsSince(props.generation.claimed_at) > SLOW_AFTER_SECONDS,
+);
 
 /** "3 h 12 min" until Pixelforge's daily quota resets. */
 const resetsIn = computed(() => {
@@ -106,9 +144,9 @@ const resetsIn = computed(() => {
             </a>
             <div
                 v-else-if="inFlight"
-                class="flex flex-col items-center gap-2 text-sm text-muted-foreground"
+                class="flex size-full items-center justify-center bg-gradient-to-br from-muted via-muted-foreground/10 to-muted text-muted-foreground motion-safe:animate-pulse"
             >
-                <Spinner class="size-6" />
+                <Spinner class="size-6 motion-reduce:animate-none" />
             </div>
             <div
                 v-else-if="generation.status === 'failed'"
@@ -126,7 +164,7 @@ const resetsIn = computed(() => {
             <div class="flex flex-wrap items-center gap-2">
                 <Badge :class="status.tone">{{ status.badge }}</Badge>
                 <span
-                    v-if="status.detail"
+                    v-if="status.detail && !slow"
                     class="text-xs text-muted-foreground"
                 >
                     {{ status.detail }}
@@ -134,6 +172,53 @@ const resetsIn = computed(() => {
                 <span class="ml-auto text-xs text-muted-foreground">
                     {{ createdAgo }}
                 </span>
+            </div>
+
+            <div v-if="inFlight" class="grid gap-1.5">
+                <ol
+                    class="flex items-center gap-1.5 text-xs"
+                    aria-label="Progress"
+                >
+                    <li
+                        v-for="(label, index) in steps"
+                        :key="label"
+                        class="flex items-center gap-1.5"
+                        :class="
+                            index === step
+                                ? 'font-medium text-foreground'
+                                : 'text-muted-foreground'
+                        "
+                        :aria-current="index === step ? 'step' : undefined"
+                    >
+                        <span
+                            class="size-2 rounded-full"
+                            :class="
+                                index < step
+                                    ? 'bg-emerald-500'
+                                    : index === step
+                                      ? 'bg-sky-500 motion-safe:animate-pulse'
+                                      : 'bg-muted-foreground/30'
+                            "
+                            aria-hidden="true"
+                        />
+                        {{ label }}
+                        <span
+                            v-if="index < steps.length - 1"
+                            class="text-muted-foreground/50"
+                            aria-hidden="true"
+                            >→</span
+                        >
+                    </li>
+                </ol>
+                <p class="text-xs text-muted-foreground tabular-nums">
+                    {{ elapsed }} so far
+                </p>
+                <p
+                    v-if="slow"
+                    class="text-xs text-amber-700 dark:text-amber-400"
+                >
+                    Taking longer than usual. Still free if it fails.
+                </p>
             </div>
 
             <p class="line-clamp-3 break-words" :title="generation.prompt">

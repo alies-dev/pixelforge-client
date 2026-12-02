@@ -43,6 +43,8 @@ final class GenerationResource extends JsonResource
             // A stable URL of ours, so polling never reloads the image; it redirects to wherever the PNG is now.
             'image_url' => $this->hasImage() ? route('generations.image', $this->resource) : null,
             'created_at' => $this->created_at?->toIso8601ZuluString(),
+            // When it got a Pixelforge slot: the card measures "taking longer than usual" from here.
+            'claimed_at' => $this->claimed_at?->toIso8601ZuluString(),
         ];
     }
 

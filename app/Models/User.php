@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Config;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -52,5 +53,11 @@ class User extends Authenticatable implements PasskeyUser
     public function generations(): HasMany
     {
         return $this->hasMany(Generation::class);
+    }
+
+    /** The shared account reviewers sign in with: it can generate, but its credentials and security stay fixed. */
+    public function isDemo(): bool
+    {
+        return $this->email === Config::string('app.demo_user.email');
     }
 }

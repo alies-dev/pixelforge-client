@@ -3,6 +3,7 @@
 use App\Http\Controllers\PixelforgeWebhookController;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\ProtectDemoAccount;
 use App\Http\Middleware\VerifyPixelforgeSignature;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -30,6 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
+            ProtectDemoAccount::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

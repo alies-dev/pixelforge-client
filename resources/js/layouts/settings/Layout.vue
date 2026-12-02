@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
+import { Info } from '@lucide/vue';
 import Heading from '@/components/Heading.vue';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { useCurrentUrl } from '@/composables/useCurrentUrl';
@@ -26,6 +28,7 @@ const sidebarNavItems: NavItem[] = [
 ];
 
 const { isCurrentOrParentUrl } = useCurrentUrl();
+const page = usePage();
 </script>
 
 <template>
@@ -63,6 +66,14 @@ const { isCurrentOrParentUrl } = useCurrentUrl();
 
             <div class="flex-1 md:max-w-2xl">
                 <section class="max-w-xl space-y-12">
+                    <Alert v-if="page.props.auth.isDemo">
+                        <Info />
+                        <AlertDescription>
+                            This is the shared demo account. It can generate
+                            images, but its email, password and security
+                            settings can't be changed.
+                        </AlertDescription>
+                    </Alert>
                     <slot />
                 </section>
             </div>

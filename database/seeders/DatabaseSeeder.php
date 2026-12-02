@@ -5,21 +5,28 @@ namespace Database\Seeders;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Config;
+use RuntimeException;
 
 class DatabaseSeeder extends Seeder
 {
     use WithoutModelEvents;
 
     /**
-     * Seed the application's database.
+     * Seeds only the demo user: its generations are created through the app, so they are real Pixelforge
+     * generations and our costs still match GET /v1/usage.
      */
     public function run(): void
     {
-        // User::factory(10)->create();
+        $password = Config::string('app.demo_user.password');
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        if ($password === '') {
+            throw new RuntimeException('Set DEMO_USER_PASSWORD before seeding the demo user.');
+        }
+
+        User::query()->updateOrCreate(
+            ['email' => Config::string('app.demo_user.email')],
+            ['name' => 'Demo reviewer', 'password' => $password],
+        );
     }
 }

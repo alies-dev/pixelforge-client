@@ -123,4 +123,19 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Demo User
+    |--------------------------------------------------------------------------
+    |
+    | The shared account reviewers sign in with. The seeder creates it; it can
+    | generate images but cannot change its credentials or security settings.
+    |
+    */
+
+    'demo_user' => [
+        'email' => env('DEMO_USER_EMAIL', 'demo@pixelforge.test'),
+        'password' => env('DEMO_USER_PASSWORD', ''),
+    ],
+
 ];

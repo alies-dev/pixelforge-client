@@ -79,5 +79,5 @@ const user = computed(() => page.props.auth.user);
         </Form>
     </div>
 
-    <DeleteUser />
+    <DeleteUser v-if="!page.props.auth.isDemo" />
 </template>

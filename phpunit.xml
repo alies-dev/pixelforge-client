@@ -44,5 +44,7 @@
         <env name="PIXELFORGE_API_KEY" value="pf_test" force="true"/>
         <env name="PIXELFORGE_WEBHOOK_SECRET" value="whsec_test" force="true"/>
         <env name="PIXELFORGE_CONCURRENCY" value="3" force="true"/>
+        <env name="DEMO_USER_EMAIL" value="demo@pixelforge.test" force="true"/>
+        <env name="DEMO_USER_PASSWORD" value="demo-password" force="true"/>
     </php>
 </phpunit>

@@ -56,8 +56,9 @@ function pauseForSubmit(): void {
     cancelPoll?.();
 }
 
-function retry(generation: Generation): void {
-    void form.value?.prefill(generation);
+/** Retry and edit both prefill the form for a fresh quote (A5); edit also selects the prompt to rewrite it. */
+function prefill(generation: Generation, selectPrompt = false): void {
+    void form.value?.prefill(generation, selectPrompt);
     formSection.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 </script>
@@ -112,7 +113,8 @@ function retry(generation: Generation): void {
                         v-for="generation in generations"
                         :key="generation.id"
                         :generation="generation"
-                        @retry="retry"
+                        @retry="prefill($event)"
+                        @edit="prefill($event, true)"
                     />
                 </ul>
 

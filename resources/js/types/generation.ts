@@ -41,10 +41,17 @@ export type GenerationParams = {
     reference_images: string[];
 };
 
+/** What a failed generation lets the user do: fix the request, wait for the daily reset, or try again. */
+export type Failure = {
+    action: 'edit' | 'wait' | 'retry';
+    resets_at: string | null;
+};
+
 export type Generation = GenerationParams & {
     id: string;
     status: GenerationStatus;
     error_message: string | null;
+    failure: Failure | null;
     estimate: PriceRange;
     charge: { amount: string; exact: string; capped: boolean } | null;
     image_url: string | null;

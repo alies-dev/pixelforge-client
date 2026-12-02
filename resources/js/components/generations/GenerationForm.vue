@@ -159,7 +159,10 @@ function removeReference(index: number): void {
 }
 
 /** Retry: the same parameters with a fresh quote; the user reviews the price and presses Generate. */
-async function prefill(values: GenerationParams): Promise<void> {
+async function prefill(
+    values: GenerationParams,
+    selectPrompt = false,
+): Promise<void> {
     form.clearErrors();
     submitMessage.value = '';
     quotedFor.value = '';
@@ -171,6 +174,10 @@ async function prefill(values: GenerationParams): Promise<void> {
     scheduleEstimate.cancel();
     void refreshEstimate();
     promptInput.value?.focus({ preventScroll: true });
+
+    if (selectPrompt) {
+        promptInput.value?.select();
+    }
 }
 
 defineExpose({ prefill });

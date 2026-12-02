@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Enums\GenerationStatus;
+use App\Generations\FailureReason;
 use App\Models\Generation;
 use App\Pricing\Pricing;
 use Brick\Math\RoundingMode;
@@ -27,6 +28,7 @@ final class GenerationResource extends JsonResource
             'reference_images' => $this->reference_images,
             'status' => $this->status->value,
             'error_message' => $this->error_message,
+            'failure' => $this->status === GenerationStatus::Failed ? $this->failure() : null,
             'estimate' => [
                 'min' => Pricing::usd($this->estimate_min_n, RoundingMode::Floor),
                 'max' => Pricing::usd($this->estimate_max_n, RoundingMode::Ceiling),
@@ -41,6 +43,20 @@ final class GenerationResource extends JsonResource
             // A stable URL of ours, so polling never reloads the image; it redirects to wherever the PNG is now.
             'image_url' => $this->hasImage() ? route('generations.image', $this->resource) : null,
             'created_at' => $this->created_at?->toIso8601ZuluString(),
+        ];
+    }
+
+    /** @return array{action: string, resets_at: string|null} */
+    private function failure(): array
+    {
+        $action = FailureReason::action($this->error_code ?? 'unknown');
+
+        return [
+            'action' => $action,
+            // Pixelforge's daily quota is per UTC day.
+            'resets_at' => $action === FailureReason::WAIT
+                ? ($this->completed_at ?? now())->utc()->addDay()->startOfDay()->toIso8601ZuluString()
+                : null,
         ];
     }
 

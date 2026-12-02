@@ -58,8 +58,23 @@ it('lists only the user\'s own generations, newest first, with display-ready mon
         ->where('generations.0.image_url', route('generations.image', $succeeded))
         ->where('generations.1.id', $failed->id)
         ->where('generations.1.charge', null)
-        ->where('generations.1.error_message', $failed->error_message));
+        ->where('generations.1.error_message', $failed->error_message)
+        ->where('generations.0.failure', null));
 });
+
+it('tells the user what to do next after a failure', function (string $code, string $action, ?string $resetsAt) {
+    $user = User::factory()->create();
+    Generation::factory()->failed($code)->for($user)->create(['completed_at' => '2026-12-02 21:47:00']);
+
+    $this->actingAs($user)->get('/generations')->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('generations.0.failure', ['action' => $action, 'resets_at' => $resetsAt]));
+})->with([
+    'declined prompt: edit it' => ['content_policy_violation', 'edit', null],
+    'rejected parameters: edit them' => ['validation_failed', 'edit', null],
+    'daily limit: wait for 00:00 UTC' => ['daily_limit_exceeded', 'wait', '2026-12-03T00:00:00Z'],
+    'random failure: try again' => ['generation_failed', 'retry', null],
+    'gave up sending: try again' => ['provider_busy', 'retry', null],
+]);
 
 it('says when the charge was capped at the quote', function () {
     $user = User::factory()->create();

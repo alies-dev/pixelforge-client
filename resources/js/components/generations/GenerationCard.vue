@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { CircleAlert, RotateCcw } from '@lucide/vue';
-import { useTimeAgo } from '@vueuse/core';
+import { Check, CircleAlert, Clock, PencilLine, RotateCcw } from '@lucide/vue';
+import { useIntervalFn, useNow, useTimeAgo } from '@vueuse/core';
 import { computed } from 'vue';
 import PriceWithExact from '@/components/generations/PriceWithExact.vue';
 import { Badge } from '@/components/ui/badge';
@@ -11,7 +11,10 @@ import type { Generation, GenerationStatus } from '@/types/generation';
 
 const props = defineProps<{ generation: Generation }>();
 
-defineEmits<{ retry: [generation: Generation] }>();
+defineEmits<{
+    retry: [generation: Generation];
+    edit: [generation: Generation];
+}>();
 
 const STATUS: Record<
     GenerationStatus,
@@ -60,6 +63,25 @@ const inFlight = computed(
     () => !['succeeded', 'failed'].includes(props.generation.status),
 );
 const createdAgo = useTimeAgo(() => props.generation.created_at);
+const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 60_000) });
+
+/** "3 h 12 min" until Pixelforge's daily quota resets. */
+const resetsIn = computed(() => {
+    const resetsAt = props.generation.failure?.resets_at;
+
+    if (!resetsAt) {
+        return null;
+    }
+
+    const minutes = Math.max(
+        1,
+        Math.ceil((Date.parse(resetsAt) - now.value.getTime()) / 60_000),
+    );
+
+    return minutes >= 60
+        ? `${Math.floor(minutes / 60)} h ${minutes % 60} min`
+        : `${minutes} min`;
+});
 </script>
 
 <template>
@@ -145,7 +167,13 @@ const createdAgo = useTimeAgo(() => props.generation.created_at);
                 </div>
                 <div>
                     <dt class="text-muted-foreground">
-                        {{ inFlight ? 'Not charged yet' : 'Charged' }}
+                        {{
+                            inFlight
+                                ? 'Not charged yet'
+                                : generation.status === 'failed'
+                                  ? 'Price'
+                                  : 'Charged'
+                        }}
                     </dt>
                     <dd v-if="generation.charge" class="font-medium">
                         <PriceWithExact :price="generation.charge" />
@@ -155,21 +183,44 @@ const createdAgo = useTimeAgo(() => props.generation.created_at);
                             >Capped at your quote</span
                         >
                     </dd>
-                    <dd v-else-if="generation.status === 'failed'">$0.00</dd>
+                    <dd v-else-if="generation.status === 'failed'">
+                        <Badge
+                            class="bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
+                        >
+                            <Check /> Not charged
+                        </Badge>
+                    </dd>
                     <dd v-else class="text-muted-foreground">
                         At most {{ generation.estimate.max }}
                     </dd>
                 </div>
             </dl>
 
-            <Button
-                v-if="generation.status === 'failed'"
-                variant="outline"
-                size="sm"
-                @click="$emit('retry', generation)"
-            >
-                <RotateCcw /> Retry with the same settings
-            </Button>
+            <template v-if="generation.failure">
+                <Button
+                    v-if="generation.failure.action === 'edit'"
+                    variant="outline"
+                    size="sm"
+                    @click="$emit('edit', generation)"
+                >
+                    <PencilLine /> Edit prompt
+                </Button>
+                <p
+                    v-else-if="generation.failure.action === 'wait'"
+                    class="flex items-center gap-1.5 text-xs text-muted-foreground"
+                >
+                    <Clock class="size-3.5" />
+                    Resets at 00:00 UTC (in {{ resetsIn }})
+                </p>
+                <Button
+                    v-else
+                    variant="outline"
+                    size="sm"
+                    @click="$emit('retry', generation)"
+                >
+                    <RotateCcw /> Try again
+                </Button>
+            </template>
         </div>
     </li>
 </template>

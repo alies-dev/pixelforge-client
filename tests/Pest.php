@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Generation;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
@@ -9,6 +10,13 @@ use Tests\TestCase;
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Feature', 'Unit');
+
+// Other processes must see the rows, so these tests commit and truncate instead of rolling back. Truncating after
+// each one too keeps the committed rows away from the transactional tests, whatever order the suites run in.
+pest()->extend(TestCase::class)
+    ->use(DatabaseTruncation::class)
+    ->afterEach(fn () => $this->truncateTablesForAllConnections())
+    ->in('Concurrency');
 
 /** @return array<array-key, mixed> GET /v1/pricing as Pixelforge returned it on 2026-12-02 */
 function pricingJson(): array

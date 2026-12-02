@@ -10,6 +10,8 @@ import type { PriceRange } from '@/types/generation';
 /** A price in cents, with the exact nanodollar amount in a tooltip. Ranges collapse when both ends are equal. */
 const props = defineProps<{
     price: PriceRange | { amount: string; exact: string };
+    /** Shown in the tooltip before the exact amount, e.g. token counts. */
+    detail?: string;
 }>();
 
 const isAmount = (
@@ -55,7 +57,8 @@ const exact = computed(() => {
             >
         </TooltipTrigger>
         <TooltipContent class="tabular-nums"
-            >Exactly {{ exact }}</TooltipContent
+            >{{ detail ? `${detail} · exactly` : 'Exactly' }}
+            {{ exact }}</TooltipContent
         >
     </Tooltip>
 </template>

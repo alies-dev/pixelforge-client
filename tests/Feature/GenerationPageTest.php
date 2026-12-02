@@ -117,6 +117,7 @@ it('ignores blank reference rows and points errors at the row they belong to', f
     $this->actingAs($user)
         ->postJson('/generations/estimate', workedExample(['reference_images' => ['', 'https://example.com/a.png']]))
         ->assertOk()
+        ->assertJsonPath('lines.1.type', 'input_image_tokens')
         ->assertJsonPath('lines.1.tokens_max', 765);
 
     $this->actingAs($user)

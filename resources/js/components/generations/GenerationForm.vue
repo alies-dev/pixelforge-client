@@ -317,7 +317,15 @@ defineExpose({ prefill });
             <InputError :message="error('reference_images')" />
         </fieldset>
 
-        <EstimatePanel :state="estimateState" :estimate="estimate" />
+        <EstimatePanel
+            :state="estimateState"
+            :estimate="estimate"
+            :size="form.size"
+            :quality="form.quality"
+            :references="
+                form.reference_images.filter((url) => url !== '').length
+            "
+        />
 
         <div class="grid gap-2">
             <Button type="submit" size="lg" :disabled="!canGenerate">

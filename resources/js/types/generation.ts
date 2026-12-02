@@ -27,11 +27,14 @@ export type PriceRange = {
 export type Estimate = PriceRange & {
     /** The maximum in nanodollars, echoed back on submit so the server can detect a price change. */
     max_n: string;
-    lines: (PriceRange & {
+    /** Only token types that cost something; each rounded outward like the headline. */
+    lines: {
         type: TokenType;
         tokens_min: number;
         tokens_max: number;
-    })[];
+        shown: string;
+        exact: string;
+    }[];
 };
 
 export type GenerationParams = {

@@ -127,10 +127,20 @@ it('serializes the estimate for display: outward cents, exact amounts, and all-i
         'max_exact' => '$0.467343750',
         'max_n' => '467343750',
     ])->and($shown['lines'])->toBe([
-        // 85..115 tokens x $5/1M x 1.25
-        ['type' => 'input_text_tokens', 'tokens_min' => 85, 'tokens_max' => 115, 'min' => '< $0.01', 'max' => '$0.01', 'min_exact' => '$0.000531250', 'max_exact' => '$0.000718750'],
-        ['type' => 'input_image_tokens', 'tokens_min' => 1530, 'tokens_max' => 1530, 'min' => '$0.01', 'max' => '$0.02', 'min_exact' => '$0.019125000', 'max_exact' => '$0.019125000'],
-        ['type' => 'output_tokens', 'tokens_min' => 6450, 'tokens_max' => 6450, 'min' => '$0.32', 'max' => '$0.33', 'min_exact' => '$0.322500000', 'max_exact' => '$0.322500000'],
-        ['type' => 'reasoning_tokens', 'tokens_min' => 1000, 'tokens_max' => 8000, 'min' => '$0.01', 'max' => '$0.13', 'min_exact' => '$0.015625000', 'max_exact' => '$0.125000000'],
+        // 85..115 tokens x $5/1M x 1.25: below a cent at the low end.
+        ['type' => 'input_text_tokens', 'tokens_min' => 85, 'tokens_max' => 115, 'shown' => 'up to $0.01', 'exact' => '$0.000531250 – $0.000718750'],
+        // Fixed amounts between two cents show both, like the headline, never a rounded-up single value.
+        ['type' => 'input_image_tokens', 'tokens_min' => 1530, 'tokens_max' => 1530, 'shown' => '$0.01 – $0.02', 'exact' => '$0.019125000'],
+        ['type' => 'output_tokens', 'tokens_min' => 6450, 'tokens_max' => 6450, 'shown' => '$0.32 – $0.33', 'exact' => '$0.322500000'],
+        ['type' => 'reasoning_tokens', 'tokens_min' => 1000, 'tokens_max' => 8000, 'shown' => '$0.01 – $0.13', 'exact' => '$0.015625000 – $0.125000000'],
     ]);
+});
+
+it('hides lines that cost nothing and never shows a line above the headline range', function () {
+    $shown = Pricing::estimate(livePrices(), 'A fox', 'medium', '1024x1024', 0)->toArray();
+
+    expect(array_column($shown['lines'], 'type'))->toBe(['input_text_tokens', 'output_tokens', 'reasoning_tokens'])
+        ->and($shown['min'])->toBe('$0.05')
+        // $0.055 exactly: rounding it up to $0.06 alone would sit above the $0.05 minimum of the headline.
+        ->and($shown['lines'][1]['shown'])->toBe('$0.05 – $0.06');
 });

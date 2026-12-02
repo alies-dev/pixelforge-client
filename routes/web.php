@@ -5,8 +5,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/generations')->name('home');
 
-Route::middleware(['auth', 'verified'])->group(function () {
-    Route::inertia('dashboard', 'Dashboard')->name('dashboard');
+Route::middleware('auth')->group(function () {
     Route::get('generations', [GenerationController::class, 'index'])->name('generations.index');
     Route::post('generations', [GenerationController::class, 'store'])
         ->middleware('throttle:generations.store')

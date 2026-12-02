@@ -3,6 +3,7 @@
 use App\Models\Generation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 pest()->extend(TestCase::class)
@@ -52,4 +53,39 @@ function pixelforgeObject(Generation $generation, string $status, array $overrid
         'started_at' => $status === 'queued' ? null : '2026-12-02T10:00:02Z',
         'completed_at' => $finished ? '2026-12-02T23:59:59Z' : null,
     ], $overrides);
+}
+
+/**
+ * A webhook body as Pixelforge sends it; the event id defaults to one per type, as each status change is one event.
+ *
+ * @param  array<string, mixed>  $object
+ */
+function webhookBody(array $object, string $type, ?string $eventId = null): string
+{
+    return (string) json_encode([
+        'id' => $eventId ?? "evt_{$type}",
+        'object' => 'event',
+        'type' => $type,
+        'created_at' => '2026-12-02T10:00:20Z',
+        'data' => ['object' => $object],
+    ]);
+}
+
+function webhookSignature(string $body, ?int $timestamp = null, string $secret = 'whsec_test'): string
+{
+    $timestamp ??= now()->getTimestamp();
+
+    return "t={$timestamp},v1=".hash_hmac('sha256', "{$timestamp}.{$body}", $secret);
+}
+
+/** @param  array<string, mixed>  $object */
+function sendWebhook(array $object, string $type, ?string $eventId = null, ?int $timestamp = null, string $secret = 'whsec_test', int $attempt = 1): TestResponse
+{
+    $body = webhookBody($object, $type, $eventId);
+
+    return test()->call('POST', '/webhooks/pixelforge', server: [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_PIXELFORGE_SIGNATURE' => webhookSignature($body, $timestamp, $secret),
+        'HTTP_PIXELFORGE_DELIVERY_ATTEMPT' => (string) $attempt,
+    ], content: $body);
 }

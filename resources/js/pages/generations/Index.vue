@@ -106,7 +106,7 @@ function prefill(generation: Generation, selectPrompt = false): void {
 
                 <ul
                     v-else
-                    class="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3"
+                    class="grid items-start gap-4 sm:grid-cols-2 2xl:grid-cols-3"
                     aria-live="polite"
                 >
                     <GenerationCard

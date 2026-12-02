@@ -124,9 +124,11 @@ const resetsIn = computed(() => {
 
 <template>
     <li class="flex flex-col overflow-hidden rounded-xl border bg-card">
+        <!-- A failed card has no picture to show: it stays a compact text card. -->
         <div
+            v-if="generation.status !== 'failed'"
             class="relative flex w-full items-center justify-center bg-muted"
-            :class="generation.status === 'failed' ? 'h-28' : size.aspect"
+            :class="size.aspect"
         >
             <a
                 v-if="generation.image_url"
@@ -148,21 +150,17 @@ const resetsIn = computed(() => {
             >
                 <Spinner class="size-6 motion-reduce:animate-none" />
             </div>
-            <div
-                v-else-if="generation.status === 'failed'"
-                class="flex flex-col items-center gap-2 p-4 text-center text-sm text-muted-foreground"
-            >
-                <CircleAlert class="size-6" />
-                No image
-            </div>
             <p v-else class="p-4 text-center text-sm text-muted-foreground">
                 The image link has expired.
             </p>
         </div>
 
-        <div class="flex flex-1 flex-col gap-3 p-4 text-sm">
+        <div class="flex flex-col gap-3 p-4 text-sm">
             <div class="flex flex-wrap items-center gap-2">
-                <Badge :class="status.tone">{{ status.badge }}</Badge>
+                <Badge :class="status.tone">
+                    <CircleAlert v-if="generation.status === 'failed'" />
+                    {{ status.badge }}
+                </Badge>
                 <span
                     v-if="status.detail && !slow"
                     class="text-xs text-muted-foreground"
@@ -243,7 +241,7 @@ const resetsIn = computed(() => {
                 {{ generation.error_message }}
             </p>
 
-            <dl class="mt-auto grid grid-cols-2 gap-2 border-t pt-3 text-xs">
+            <dl class="grid grid-cols-2 gap-2 border-t pt-3 text-xs">
                 <div>
                     <dt class="text-muted-foreground">Estimate</dt>
                     <dd>

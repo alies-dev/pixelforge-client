@@ -181,12 +181,23 @@ page never changes, so polling never reloads images.
 ### UX
 
 One page. The form has a code-point counter, size and quality pickers, and up to four reference image URLs. The price
-panel refreshes 300 ms after each change: the range, a bold "You pay at most", and a breakdown per token type. If
-pricing is unavailable, it says so and Generate stays disabled; Generate is also disabled until the price matches the
-current form. History cards show the status (Queued with "waiting for a free slot", "sending to Pixelforge" or "queued
-at Pixelforge", then Processing, Succeeded or Failed), the estimate, the actual charge ("capped at your quote" when the
-cap applied), the reason for a failure with "You were not charged", and the image. **Retry** fills the form with the
-same settings and scrolls to it, so the user sees a fresh price before generating again.
+panel refreshes 300 ms after each change: the range, a bold "You pay at most", and a breakdown in plain words ("Your
+prompt", "Image (square, medium quality)", "Model thinking"). Each line is rounded outward like the headline, so no line
+contradicts it, lines that cost nothing are hidden, and token counts and exact amounts sit in the tooltip. If pricing is
+unavailable, it says so and Generate stays disabled; Generate is also disabled until the price matches the current form.
+
+After a submit the form confirms "Queued · at most $0.09". The unchanged form then offers "Generate another" in a muted
+style, so a second paid image is a deliberate choice. On phones the price and the Generate button are pinned to the
+bottom of the screen, and the new card scrolls into view. After ten submits in a minute the button counts down from the
+server's `Retry-After` and re-enables itself.
+
+History cards align to the top of their row. An in-flight card shows its steps (waiting for a slot, generating, done),
+the elapsed time, and "Taking longer than usual. Still free if it fails." once Pixelforge has had it for 45 seconds;
+animations stop when the user prefers reduced motion. A succeeded card shows the image and the actual charge ("capped at
+your quote" when the cap applied). A failed card shows the reason, a green "Not charged" chip, and the next step that can
+work: **Edit prompt** for a declined prompt or rejected settings, the time until the daily limit resets, or **Try again**.
+Both buttons fill the form and quote it fresh; nothing is created until the user presses Generate. An empty history
+offers three starter prompts that fill the form and show the price at once.
 
 ### Seams for what comes next
 

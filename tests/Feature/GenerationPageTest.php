@@ -199,6 +199,7 @@ it('requires the quoted maximum to submit', function () {
 });
 
 it('limits submissions to ten per minute per user, without limiting estimates', function () {
+    $this->freezeTime();
     fakePricing();
     $user = User::factory()->create();
     $payload = workedExample(['quoted_max_n' => '467343750']);
@@ -208,12 +209,14 @@ it('limits submissions to ten per minute per user, without limiting estimates', 
         $this->post('/generations', $payload)->assertRedirect('/generations');
     }
 
-    $this->post('/generations', $payload)->assertTooManyRequests();
+    // The page counts down from Retry-After instead of letting the user press a button that cannot work.
+    $this->travel(20)->seconds();
+    $this->post('/generations', $payload)->assertTooManyRequests()->assertHeader('Retry-After', '40');
     expect($user->generations()->count())->toBe(10);
     $this->postJson('/generations/estimate', workedExample())->assertOk();
 
     $this->actingAs(User::factory()->create())->post('/generations', $payload)->assertRedirect('/generations');
-    $this->travel(61)->seconds();
+    $this->travel(41)->seconds();
     $this->actingAs($user)->post('/generations', $payload)->assertRedirect('/generations');
 });
 

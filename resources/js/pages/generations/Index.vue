@@ -86,7 +86,7 @@ function prefill(generation: Generation, selectPrompt = false): void {
 
     <TooltipProvider :delay-duration="150">
         <div
-            class="grid gap-8 p-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start"
+            class="grid gap-8 p-4 max-md:pb-36 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start"
         >
             <section
                 ref="formSection"

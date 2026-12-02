@@ -1,0 +1,23 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+    - vendor/nesbot/carbon/extension.neon
+
+parameters:
+    paths:
+        - app/
+        - bootstrap/app.php
+        - config/
+        - database/
+        - routes/
+
+    level: max
+
+    tmpDir: .cache/phpstan
+
+    ignoreErrors:
+        # Route::inertia() is a macro registered at runtime, so its return type is unknown to PHPStan.
+        -
+            message: '#^Cannot call method name\(\) on mixed\.$#'
+            identifier: method.nonObject
+            paths:
+                - routes/*.php

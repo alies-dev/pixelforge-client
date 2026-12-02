@@ -1,0 +1,29 @@
+services:
+    postgres:
+        image: postgres:18-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: pixelforge
+            POSTGRES_USER: pixelforge
+            POSTGRES_PASSWORD: secret
+        ports:
+            - '54329:5432'
+        volumes:
+            - pixelforge-pgdata:/var/lib/postgresql
+        configs:
+            - source: init-test-db
+              target: /docker-entrypoint-initdb.d/10-test-db.sql
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U pixelforge -d pixelforge']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+configs:
+    init-test-db:
+        content: |
+            SELECT 'CREATE DATABASE pixelforge_test OWNER pixelforge'
+            WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'pixelforge_test')\gexec
+
+volumes:
+    pixelforge-pgdata:

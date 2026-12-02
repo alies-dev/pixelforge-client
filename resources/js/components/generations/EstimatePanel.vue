@@ -7,7 +7,8 @@ import {
     CollapsibleTrigger,
 } from '@/components/ui/collapsible';
 import { Skeleton } from '@/components/ui/skeleton';
-import type { Estimate, TokenType } from '@/types/generation';
+import { QUALITIES, SIZES } from '@/types/generation';
+import type { Estimate, Quality, Size } from '@/types/generation';
 
 export type EstimateState =
     | 'idle'
@@ -16,24 +17,38 @@ export type EstimateState =
     | 'invalid'
     | 'unavailable';
 
-defineProps<{
+const props = defineProps<{
     state: EstimateState;
     estimate: Estimate | null;
+    size: Size;
+    quality: Quality;
+    references: number;
 }>();
 
-const LABELS: Record<TokenType, string> = {
-    input_text_tokens: 'Prompt text',
-    input_image_tokens: 'Reference images',
-    output_tokens: 'Image output',
-    reasoning_tokens: 'Model reasoning',
-};
+type Line = Estimate['lines'][number];
+
+/** Plain words for what each part of the price pays for. */
+function label(line: Line): string {
+    switch (line.type) {
+        case 'input_text_tokens':
+            return 'Your prompt';
+        case 'input_image_tokens':
+            return props.references === 1
+                ? 'Reference image'
+                : `${props.references} reference images`;
+        case 'output_tokens':
+            return `Image (${SIZES.find((s) => s.value === props.size)?.label.toLowerCase()}, ${QUALITIES.find((q) => q.value === props.quality)?.label.toLowerCase()} quality)`;
+        case 'reasoning_tokens':
+            return 'Model thinking';
+    }
+}
 
 const count = (n: number) => n.toLocaleString('en-US');
 
-function tokens(min: number, max: number): string {
-    return min === max
-        ? `${count(min)} tokens`
-        : `${count(min)}–${count(max)} tokens`;
+function tokens(line: Line): string {
+    return line.tokens_min === line.tokens_max
+        ? `${count(line.tokens_min)} tokens`
+        : `${count(line.tokens_min)}–${count(line.tokens_max)} tokens`;
 }
 </script>
 
@@ -99,23 +114,25 @@ function tokens(min: number, max: number): string {
                                 class="border-t first:border-t-0"
                             >
                                 <th class="py-1.5 pr-2 text-left font-medium">
-                                    {{ LABELS[line.type] }}
+                                    {{ label(line) }}
                                 </th>
-                                <td class="py-1.5 pr-2 text-muted-foreground">
-                                    {{
-                                        tokens(line.tokens_min, line.tokens_max)
-                                    }}
-                                </td>
                                 <td class="py-1.5 text-right">
-                                    <PriceWithExact :price="line" />
+                                    <PriceWithExact
+                                        :price="{
+                                            amount: line.shown,
+                                            exact: line.exact,
+                                        }"
+                                        :detail="tokens(line)"
+                                    />
                                 </td>
                             </tr>
                         </tbody>
                     </table>
                     <p class="mt-2 text-xs text-muted-foreground">
-                        Prompt text and reasoning are only counted once the
-                        image is done, so they are ranges. You are charged the
-                        actual amount, never more than the maximum above.
+                        The length of your prompt and how long the model thinks
+                        are only known once the image is done, so those parts
+                        are ranges. You pay the actual amount, never more than
+                        the maximum above.
                     </p>
                 </CollapsibleContent>
             </Collapsible>

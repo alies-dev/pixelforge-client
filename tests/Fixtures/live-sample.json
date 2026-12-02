@@ -1,0 +1,382 @@
+{
+    "generations": [
+        {
+            "id": "gen_01M8TZZ4RY8P7PTAC9NTEAMM8N",
+            "object": "generation",
+            "status": "succeeded",
+            "prompt": "[succeed] a red fox in the snow at dawn.",
+            "size": "1536x1024",
+            "quality": "medium",
+            "reference_images": ["https://example.com/style.png"],
+            "metadata": {
+                "generation_id": "fable-b"
+            },
+            "image_url": null,
+            "image_url_expires_at": "2026-12-03T09:05:00Z",
+            "usage": {
+                "input_text_tokens": 10,
+                "input_image_tokens": 765,
+                "output_tokens": 1650,
+                "reasoning_tokens": 570,
+                "total_tokens": 2995
+            },
+            "rates": {
+                "input_text_tokens": "5.00",
+                "input_image_tokens": "10.00",
+                "output_tokens": "40.00",
+                "reasoning_tokens": "12.50"
+            },
+            "error": null,
+            "created_at": "2026-12-02T09:04:31Z",
+            "started_at": "2026-12-02T09:04:34Z",
+            "completed_at": "2026-12-02T09:05:00Z"
+        },
+        {
+            "id": "gen_01M8TZZ4D7BFNMM4KQVDXQTPEQ",
+            "object": "generation",
+            "status": "succeeded",
+            "prompt": "👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦",
+            "size": "1024x1024",
+            "quality": "low",
+            "reference_images": [],
+            "metadata": {
+                "generation_id": "fable-c"
+            },
+            "image_url": null,
+            "image_url_expires_at": "2026-12-03T09:04:42Z",
+            "usage": {
+                "input_text_tokens": 6,
+                "input_image_tokens": 0,
+                "output_tokens": 280,
+                "reasoning_tokens": 487,
+                "total_tokens": 773
+            },
+            "rates": {
+                "input_text_tokens": "5.00",
+                "input_image_tokens": "10.00",
+                "output_tokens": "40.00",
+                "reasoning_tokens": "12.50"
+            },
+            "error": null,
+            "created_at": "2026-12-02T09:04:31Z",
+            "started_at": "2026-12-02T09:04:34Z",
+            "completed_at": "2026-12-02T09:04:42Z"
+        },
+        {
+            "id": "gen_01M8TZZ3PREH1H0K4F6EYKWPCT",
+            "object": "generation",
+            "status": "succeeded",
+            "prompt": "moon",
+            "size": "1024x1024",
+            "quality": "low",
+            "reference_images": [],
+            "metadata": {
+                "generation_id": "fable-a"
+            },
+            "image_url": null,
+            "image_url_expires_at": "2026-12-03T09:04:40Z",
+            "usage": {
+                "input_text_tokens": 1,
+                "input_image_tokens": 0,
+                "output_tokens": 280,
+                "reasoning_tokens": 112,
+                "total_tokens": 393
+            },
+            "rates": {
+                "input_text_tokens": "5.00",
+                "input_image_tokens": "10.00",
+                "output_tokens": "40.00",
+                "reasoning_tokens": "12.50"
+            },
+            "error": null,
+            "created_at": "2026-12-02T09:04:30Z",
+            "started_at": "2026-12-02T09:04:33Z",
+            "completed_at": "2026-12-02T09:04:40Z"
+        }
+    ],
+    "usage": {
+        "object": "usage",
+        "start_date": "2026-11-03",
+        "end_date": "2026-12-02",
+        "data": [
+            {
+                "date": "2026-11-03",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-04",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-05",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-06",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-07",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-08",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-09",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-10",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-11",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-12",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-13",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-14",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-15",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-16",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-17",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-18",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-19",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-20",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-21",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-22",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-23",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-24",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-25",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-26",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-27",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-28",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-29",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-11-30",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-12-01",
+                "generations": 0,
+                "input_text_tokens": 0,
+                "input_image_tokens": 0,
+                "output_tokens": 0,
+                "reasoning_tokens": 0,
+                "cost_usd": "0.000000000"
+            },
+            {
+                "date": "2026-12-02",
+                "generations": 3,
+                "input_text_tokens": 17,
+                "input_image_tokens": 765,
+                "output_tokens": 2210,
+                "reasoning_tokens": 1169,
+                "cost_usd": "0.110747500"
+            }
+        ],
+        "total": {
+            "generations": 3,
+            "input_text_tokens": 17,
+            "input_image_tokens": 765,
+            "output_tokens": 2210,
+            "reasoning_tokens": 1169,
+            "cost_usd": "0.110747500"
+        }
+    }
+}

@@ -219,7 +219,12 @@ async function prefill(
     }
 }
 
-defineExpose({ prefill });
+/** A starter prompt from the empty history: keep the chosen settings and quote it right away. */
+async function start(prompt: string): Promise<void> {
+    await prefill({ ...form.data(), prompt });
+}
+
+defineExpose({ prefill, start });
 </script>
 
 <template>

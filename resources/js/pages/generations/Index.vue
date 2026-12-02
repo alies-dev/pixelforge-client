@@ -7,6 +7,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import GenerationCard from '@/components/generations/GenerationCard.vue';
 import GenerationForm from '@/components/generations/GenerationForm.vue';
 import Heading from '@/components/Heading.vue';
+import { Button } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { index } from '@/routes/generations';
 import { FINAL_STATUSES } from '@/types/generation';
@@ -27,6 +28,9 @@ const form = useTemplateRef<InstanceType<typeof GenerationForm>>('form');
 const formSection = useTemplateRef<HTMLElement>('formSection');
 const history = useTemplateRef<HTMLElement>('history');
 const reducedMotion = usePreferredReducedMotion();
+const scrollBehavior = computed<ScrollBehavior>(() =>
+    reducedMotion.value === 'reduce' ? 'auto' : 'smooth',
+);
 
 const submitting = ref(false);
 const shouldPoll = computed(
@@ -62,7 +66,7 @@ function pauseForSubmit(): void {
 async function showNewest(): Promise<void> {
     await nextTick();
     history.value?.firstElementChild?.scrollIntoView({
-        behavior: reducedMotion.value === 'reduce' ? 'auto' : 'smooth',
+        behavior: scrollBehavior.value,
         block: 'center',
     });
 }
@@ -74,10 +78,27 @@ function submitted(): void {
     }
 }
 
+const STARTERS = [
+    'A lighthouse on a cliff at dawn, oil painting',
+    'A red fox curled up in fresh snow, watercolor',
+    'A tiny robot watering houseplants, isometric 3D',
+];
+
+function start(prompt: string): void {
+    void form.value?.start(prompt);
+    formSection.value?.scrollIntoView({
+        behavior: scrollBehavior.value,
+        block: 'start',
+    });
+}
+
 /** Retry and edit both prefill the form for a fresh quote (A5); edit also selects the prompt to rewrite it. */
 function prefill(generation: Generation, selectPrompt = false): void {
     void form.value?.prefill(generation, selectPrompt);
-    formSection.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    formSection.value?.scrollIntoView({
+        behavior: scrollBehavior.value,
+        block: 'start',
+    });
 }
 </script>
 
@@ -120,8 +141,21 @@ function prefill(generation: Generation, selectPrompt = false): void {
                     <p>Nothing here yet.</p>
                     <p>
                         Describe an image, check the price, and press Generate.
-                        It shows up here while it is made.
+                        It shows up here while it is made. Or start from one of
+                        these:
                     </p>
+                    <ul class="mt-2 flex flex-wrap justify-center gap-2">
+                        <li v-for="starter in STARTERS" :key="starter">
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                class="h-auto py-1.5 whitespace-normal"
+                                @click="start(starter)"
+                            >
+                                {{ starter }}
+                            </Button>
+                        </li>
+                    </ul>
                 </div>
 
                 <ul

@@ -1,0 +1,128 @@
+<script setup lang="ts">
+import type { CancelToken } from '@inertiajs/core';
+import { Head, usePoll } from '@inertiajs/vue3';
+import { ImageIcon } from '@lucide/vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
+import GenerationCard from '@/components/generations/GenerationCard.vue';
+import GenerationForm from '@/components/generations/GenerationForm.vue';
+import Heading from '@/components/Heading.vue';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { index } from '@/routes/generations';
+import { FINAL_STATUSES } from '@/types/generation';
+import type { Generation } from '@/types/generation';
+
+defineOptions({
+    layout: {
+        breadcrumbs: [{ title: 'Generations', href: index() }],
+    },
+});
+
+const props = defineProps<{
+    generations: Generation[];
+    historySize: number;
+}>();
+
+const form = useTemplateRef<InstanceType<typeof GenerationForm>>('form');
+const formSection = useTemplateRef<HTMLElement>('formSection');
+
+const submitting = ref(false);
+const shouldPoll = computed(
+    () =>
+        !submitting.value &&
+        props.generations.some((g) => !FINAL_STATUSES.includes(g.status)),
+);
+
+let cancelPoll: CancelToken['cancel'] | undefined;
+
+// Polls only while something can still change, and pauses in background tabs.
+const poll = usePoll(
+    2500,
+    {
+        only: ['generations'],
+        onCancelToken: (token) => (cancelPoll = token.cancel),
+        onFinish: () => (cancelPoll = undefined),
+    },
+    { autoStart: false, background: 'pause', mode: 'rest' },
+);
+
+watch(shouldPoll, (active) => (active ? poll.start() : poll.stop()), {
+    immediate: true,
+});
+
+function pauseForSubmit(): void {
+    submitting.value = true;
+    poll.stop();
+    // Stopping the timer does not abort a request that could replace the submit redirect's props.
+    cancelPoll?.();
+}
+
+function retry(generation: Generation): void {
+    void form.value?.prefill(generation);
+    formSection.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+</script>
+
+<template>
+    <Head title="Generations" />
+
+    <TooltipProvider :delay-duration="150">
+        <div
+            class="grid gap-8 p-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start"
+        >
+            <section
+                ref="formSection"
+                aria-labelledby="new-generation"
+                class="scroll-mt-4 rounded-xl border p-4 lg:sticky lg:top-4"
+            >
+                <h2 id="new-generation" class="mb-4 text-lg font-semibold">
+                    New image
+                </h2>
+                <GenerationForm
+                    ref="form"
+                    @submit-start="pauseForSubmit"
+                    @submit-finish="submitting = false"
+                />
+            </section>
+
+            <section aria-labelledby="history">
+                <Heading
+                    title="History"
+                    description="Live status, price and image of everything you generated."
+                />
+                <h2 id="history" class="sr-only">History</h2>
+
+                <div
+                    v-if="generations.length === 0"
+                    class="flex flex-col items-center gap-2 rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground"
+                >
+                    <ImageIcon class="size-8" />
+                    <p>Nothing here yet.</p>
+                    <p>
+                        Describe an image, check the price, and press Generate.
+                        It shows up here while it is made.
+                    </p>
+                </div>
+
+                <ul
+                    v-else
+                    class="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3"
+                    aria-live="polite"
+                >
+                    <GenerationCard
+                        v-for="generation in generations"
+                        :key="generation.id"
+                        :generation="generation"
+                        @retry="retry"
+                    />
+                </ul>
+
+                <p
+                    v-if="generations.length === historySize"
+                    class="mt-4 text-center text-xs text-muted-foreground"
+                >
+                    Showing your {{ historySize }} most recent generations.
+                </p>
+            </section>
+        </div>
+    </TooltipProvider>
+</template>

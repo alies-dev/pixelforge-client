@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    'pixelforge' => [
+        'base_url' => env('PIXELFORGE_BASE_URL', 'https://pixelforge.promptedit.dev/v1'),
+        'key' => env('PIXELFORGE_API_KEY', ''),
+        'webhook_secret' => env('PIXELFORGE_WEBHOOK_SECRET', ''),
+        // Account-wide limit of queued + processing generations at Pixelforge.
+        'concurrency' => (int) env('PIXELFORGE_CONCURRENCY', 3),
+    ],
+
 ];

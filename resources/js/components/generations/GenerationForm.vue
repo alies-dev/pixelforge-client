@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { HttpCancelledError } from '@inertiajs/core';
 import { useForm, useHttp } from '@inertiajs/vue3';
-import { Plus, X } from '@lucide/vue';
+import { Check, Plus, X } from '@lucide/vue';
 import { useDebounceFn } from '@vueuse/core';
 import {
     computed,
@@ -22,7 +22,12 @@ import { estimate as estimateRoute, store } from '@/routes/generations';
 import { QUALITIES, SIZES } from '@/types/generation';
 import type { Estimate, GenerationParams } from '@/types/generation';
 
-const emit = defineEmits<{ submitStart: []; submitFinish: [] }>();
+const emit = defineEmits<{
+    submitStart: [];
+    submitFinish: [];
+    submitted: [];
+    view: [];
+}>();
 
 const MAX_PROMPT = 4000;
 const MAX_REFERENCES = 4;
@@ -40,6 +45,9 @@ const estimator = useHttp<GenerationParams, Estimate>({ ...form.data() });
 const estimate = ref<Estimate | null>(null);
 const estimateState = ref<EstimateState>('idle');
 const submitMessage = ref('');
+/** The parameters and price of the last accepted submit: the same form again is most likely a double click. */
+const submittedFor = ref('');
+const acknowledged = ref('');
 /** The parameters the current estimate was quoted for: Generate stays off until the quote matches the form. */
 const quotedFor = ref('');
 const promptInput = useTemplateRef<HTMLTextAreaElement>('promptInput');
@@ -47,6 +55,7 @@ const promptInput = useTemplateRef<HTMLTextAreaElement>('promptInput');
 /** Pixelforge counts Unicode code points; String.length and maxlength count UTF-16 units, so emoji would count twice. */
 const promptLength = computed(() => Array.from(form.prompt.trim()).length);
 const params = computed(() => JSON.stringify(form.data()));
+const isRepeat = computed(() => submittedFor.value === params.value);
 const canGenerate = computed(
     () =>
         estimateState.value === 'ready' &&
@@ -107,6 +116,7 @@ const scheduleEstimate = useDebounceFn(refreshEstimate, 300);
 watch(params, () => {
     form.clearErrors();
     submitMessage.value = '';
+    acknowledged.value = '';
     void scheduleEstimate();
 });
 
@@ -121,6 +131,8 @@ function submit(): void {
     }
 
     const quotedMax = estimate.value.max_n;
+    const submitted = params.value;
+    const atMost = estimate.value.max;
 
     form.transform((data) => ({ ...data, quoted_max_n: quotedMax })).post(
         store.url(),
@@ -130,6 +142,11 @@ function submit(): void {
                 emit('submitStart');
             },
             onFinish: () => emit('submitFinish'),
+            onSuccess: () => {
+                submittedFor.value = submitted;
+                acknowledged.value = `Queued · at most ${atMost}`;
+                emit('submitted');
+            },
             onHttpException: (response) => {
                 if (response.status === 429) {
                     submitMessage.value =
@@ -328,13 +345,33 @@ defineExpose({ prefill });
         />
 
         <div class="grid gap-2">
-            <Button type="submit" size="lg" :disabled="!canGenerate">
+            <Button
+                type="submit"
+                size="lg"
+                :variant="isRepeat ? 'secondary' : 'default'"
+                :disabled="!canGenerate"
+            >
                 <Spinner v-if="form.processing" />
-                Generate
+                {{ isRepeat ? 'Generate another' : 'Generate' }}
                 <template v-if="canGenerate && estimate">
                     · at most {{ estimate.max }}</template
                 >
             </Button>
+            <p
+                v-if="acknowledged"
+                role="status"
+                class="flex items-center justify-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-400"
+            >
+                <Check class="size-4" />
+                {{ acknowledged }} ·
+                <button
+                    type="button"
+                    class="underline underline-offset-4"
+                    @click="emit('view')"
+                >
+                    View
+                </button>
+            </p>
             <InputError :message="error('quoted_max_n')" />
             <InputError :message="submitMessage" />
         </div>

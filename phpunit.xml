@@ -36,5 +36,10 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Forced: tests never reach the real Pixelforge, whatever .env says. -->
+        <env name="PIXELFORGE_BASE_URL" value="https://pixelforge.test/v1" force="true"/>
+        <env name="PIXELFORGE_API_KEY" value="pf_test" force="true"/>
+        <env name="PIXELFORGE_WEBHOOK_SECRET" value="whsec_test" force="true"/>
+        <env name="PIXELFORGE_CONCURRENCY" value="3" force="true"/>
     </php>
 </phpunit>

@@ -2,7 +2,11 @@
 
 namespace App\Providers;
 
+use App\Analytics\AnalyticsSink;
+use App\Analytics\LogAnalyticsSink;
+use App\Pixelforge\PixelforgeClient;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
@@ -15,7 +19,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(PixelforgeClient::class, fn (): PixelforgeClient => new PixelforgeClient(
+            Config::string('services.pixelforge.base_url'),
+            Config::string('services.pixelforge.key'),
+        ));
+
+        $this->app->bind(AnalyticsSink::class, LogAnalyticsSink::class);
     }
 
     /**

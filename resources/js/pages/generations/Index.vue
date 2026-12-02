@@ -2,7 +2,8 @@
 import type { CancelToken } from '@inertiajs/core';
 import { Head, usePoll } from '@inertiajs/vue3';
 import { ImageIcon } from '@lucide/vue';
-import { computed, ref, useTemplateRef, watch } from 'vue';
+import { usePreferredReducedMotion } from '@vueuse/core';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import GenerationCard from '@/components/generations/GenerationCard.vue';
 import GenerationForm from '@/components/generations/GenerationForm.vue';
 import Heading from '@/components/Heading.vue';
@@ -24,6 +25,8 @@ const props = defineProps<{
 
 const form = useTemplateRef<InstanceType<typeof GenerationForm>>('form');
 const formSection = useTemplateRef<HTMLElement>('formSection');
+const history = useTemplateRef<HTMLElement>('history');
+const reducedMotion = usePreferredReducedMotion();
 
 const submitting = ref(false);
 const shouldPoll = computed(
@@ -56,6 +59,21 @@ function pauseForSubmit(): void {
     cancelPoll?.();
 }
 
+async function showNewest(): Promise<void> {
+    await nextTick();
+    history.value?.firstElementChild?.scrollIntoView({
+        behavior: reducedMotion.value === 'reduce' ? 'auto' : 'smooth',
+        block: 'center',
+    });
+}
+
+/** On a phone the form fills the screen, so the new card would appear out of sight. */
+function submitted(): void {
+    if (window.matchMedia('(max-width: 1023.98px)').matches) {
+        void showNewest();
+    }
+}
+
 /** Retry and edit both prefill the form for a fresh quote (A5); edit also selects the prompt to rewrite it. */
 function prefill(generation: Generation, selectPrompt = false): void {
     void form.value?.prefill(generation, selectPrompt);
@@ -82,6 +100,8 @@ function prefill(generation: Generation, selectPrompt = false): void {
                     ref="form"
                     @submit-start="pauseForSubmit"
                     @submit-finish="submitting = false"
+                    @submitted="submitted"
+                    @view="showNewest"
                 />
             </section>
 
@@ -106,6 +126,7 @@ function prefill(generation: Generation, selectPrompt = false): void {
 
                 <ul
                     v-else
+                    ref="history"
                     class="grid items-start gap-4 sm:grid-cols-2 2xl:grid-cols-3"
                     aria-live="polite"
                 >

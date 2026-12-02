@@ -1,0 +1,327 @@
+<script setup lang="ts">
+import { HttpCancelledError } from '@inertiajs/core';
+import { useForm, useHttp } from '@inertiajs/vue3';
+import { Plus, X } from '@lucide/vue';
+import { useDebounceFn } from '@vueuse/core';
+import {
+    computed,
+    nextTick,
+    onScopeDispose,
+    ref,
+    useTemplateRef,
+    watch,
+} from 'vue';
+import EstimatePanel from '@/components/generations/EstimatePanel.vue';
+import type { EstimateState } from '@/components/generations/EstimatePanel.vue';
+import InputError from '@/components/InputError.vue';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Spinner } from '@/components/ui/spinner';
+import { estimate as estimateRoute, store } from '@/routes/generations';
+import { QUALITIES, SIZES } from '@/types/generation';
+import type { Estimate, GenerationParams } from '@/types/generation';
+
+const emit = defineEmits<{ submitStart: []; submitFinish: [] }>();
+
+const MAX_PROMPT = 4000;
+const MAX_REFERENCES = 4;
+// A literal "//" in a component prop breaks vue-tsc's generated code, so the URL lives here.
+const REFERENCE_PLACEHOLDER = 'https://example.com/style.png';
+
+const form = useForm<GenerationParams>({
+    prompt: '',
+    size: '1024x1024',
+    quality: 'medium',
+    reference_images: [],
+});
+const estimator = useHttp<GenerationParams, Estimate>({ ...form.data() });
+
+const estimate = ref<Estimate | null>(null);
+const estimateState = ref<EstimateState>('idle');
+const submitMessage = ref('');
+/** The parameters the current estimate was quoted for: Generate stays off until the quote matches the form. */
+const quotedFor = ref('');
+const promptInput = useTemplateRef<HTMLTextAreaElement>('promptInput');
+
+/** Pixelforge counts Unicode code points; String.length and maxlength count UTF-16 units, so emoji would count twice. */
+const promptLength = computed(() => Array.from(form.prompt.trim()).length);
+const params = computed(() => JSON.stringify(form.data()));
+const canGenerate = computed(
+    () =>
+        estimateState.value === 'ready' &&
+        quotedFor.value === params.value &&
+        !form.processing,
+);
+
+function error(field: string): string | undefined {
+    const errors: Record<string, string | undefined> = {
+        ...estimator.errors,
+        ...form.errors,
+    };
+
+    return errors[field];
+}
+
+async function refreshEstimate(): Promise<void> {
+    estimator.cancel();
+
+    if (form.prompt.trim() === '') {
+        estimate.value = null;
+        estimateState.value = 'idle';
+        estimator.clearErrors();
+
+        return;
+    }
+
+    const quoting = params.value;
+    Object.assign(estimator, form.data());
+    estimateState.value = 'loading';
+
+    try {
+        const result = await estimator.post(estimateRoute.url());
+
+        if (result === undefined) {
+            // 422: the field errors are on the estimator and shown inline.
+            estimate.value = null;
+            estimateState.value = 'invalid';
+
+            return;
+        }
+
+        estimator.clearErrors();
+        estimate.value = result;
+        quotedFor.value = quoting;
+        estimateState.value = 'ready';
+    } catch (exception) {
+        if (exception instanceof HttpCancelledError) {
+            return;
+        }
+
+        estimate.value = null;
+        estimateState.value = 'unavailable';
+    }
+}
+
+const scheduleEstimate = useDebounceFn(refreshEstimate, 300);
+watch(params, () => {
+    form.clearErrors();
+    submitMessage.value = '';
+    void scheduleEstimate();
+});
+
+onScopeDispose(() => {
+    scheduleEstimate.cancel();
+    estimator.cancel();
+});
+
+function submit(): void {
+    if (!canGenerate.value || estimate.value === null) {
+        return;
+    }
+
+    const quotedMax = estimate.value.max_n;
+
+    form.transform((data) => ({ ...data, quoted_max_n: quotedMax })).post(
+        store.url(),
+        {
+            onStart: () => {
+                submitMessage.value = '';
+                emit('submitStart');
+            },
+            onFinish: () => emit('submitFinish'),
+            onHttpException: (response) => {
+                if (response.status === 429) {
+                    submitMessage.value =
+                        'Too many submissions. Try again in a minute.';
+
+                    return false;
+                }
+            },
+            preserveScroll: true,
+            onError: (errors) => {
+                if ('quoted_max_n' in errors) {
+                    void refreshEstimate();
+                }
+            },
+        },
+    );
+}
+
+function addReference(): void {
+    form.reference_images.push('');
+}
+
+function removeReference(index: number): void {
+    form.reference_images.splice(index, 1);
+    form.clearErrors();
+    estimator.clearErrors();
+}
+
+/** Retry: the same parameters with a fresh quote; the user reviews the price and presses Generate. */
+async function prefill(values: GenerationParams): Promise<void> {
+    form.clearErrors();
+    submitMessage.value = '';
+    quotedFor.value = '';
+    form.prompt = values.prompt;
+    form.size = values.size;
+    form.quality = values.quality;
+    form.reference_images = [...values.reference_images];
+    await nextTick();
+    scheduleEstimate.cancel();
+    void refreshEstimate();
+    promptInput.value?.focus({ preventScroll: true });
+}
+
+defineExpose({ prefill });
+</script>
+
+<template>
+    <form class="space-y-5" novalidate @submit.prevent="submit">
+        <div class="grid gap-2">
+            <div class="flex items-baseline justify-between">
+                <Label for="prompt">Prompt</Label>
+                <span
+                    class="text-xs tabular-nums"
+                    :class="
+                        promptLength > MAX_PROMPT
+                            ? 'font-medium text-destructive'
+                            : 'text-muted-foreground'
+                    "
+                    aria-live="polite"
+                >
+                    {{ promptLength.toLocaleString('en-US') }} /
+                    {{ MAX_PROMPT.toLocaleString('en-US') }}
+                </span>
+            </div>
+            <textarea
+                id="prompt"
+                ref="promptInput"
+                v-model="form.prompt"
+                rows="5"
+                placeholder="A lighthouse on a cliff at dawn, oil painting"
+                :aria-invalid="error('prompt') ? true : undefined"
+                class="w-full min-w-0 resize-y rounded-md border border-input bg-transparent px-3 py-2 text-base shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30"
+            />
+            <InputError :message="error('prompt')" />
+        </div>
+
+        <fieldset class="grid gap-2">
+            <legend class="mb-2 text-sm font-medium">Size</legend>
+            <div class="grid grid-cols-3 gap-2">
+                <label
+                    v-for="size in SIZES"
+                    :key="size.value"
+                    class="flex cursor-pointer flex-col items-center gap-1 rounded-md border p-2 text-xs has-checked:border-primary has-checked:bg-primary/5 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
+                >
+                    <input
+                        v-model="form.size"
+                        type="radio"
+                        name="size"
+                        :value="size.value"
+                        class="sr-only"
+                    />
+                    <span
+                        class="w-6 rounded-[3px] border-2 border-current opacity-60"
+                        :class="size.aspect"
+                        aria-hidden="true"
+                    />
+                    <span class="font-medium">{{ size.label }}</span>
+                    <span class="text-muted-foreground">{{
+                        size.value.replace('x', '×')
+                    }}</span>
+                </label>
+            </div>
+            <InputError :message="error('size')" />
+        </fieldset>
+
+        <fieldset class="grid gap-2">
+            <legend class="mb-2 text-sm font-medium">Quality</legend>
+            <div class="grid grid-cols-3 gap-2">
+                <label
+                    v-for="quality in QUALITIES"
+                    :key="quality.value"
+                    class="cursor-pointer rounded-md border px-2 py-1.5 text-center text-sm has-checked:border-primary has-checked:bg-primary/5 has-focus-visible:ring-[3px] has-focus-visible:ring-ring/50"
+                >
+                    <input
+                        v-model="form.quality"
+                        type="radio"
+                        name="quality"
+                        :value="quality.value"
+                        class="sr-only"
+                    />
+                    {{ quality.label }}
+                </label>
+            </div>
+            <InputError :message="error('quality')" />
+        </fieldset>
+
+        <fieldset class="grid gap-2">
+            <legend class="text-sm font-medium">
+                Reference images
+                <span class="font-normal text-muted-foreground">
+                    (optional, up to {{ MAX_REFERENCES }})
+                </span>
+            </legend>
+            <p class="text-xs text-muted-foreground">
+                Public image URLs that guide the style. Each one adds 765 image
+                tokens to the price.
+            </p>
+            <div
+                v-for="(reference, index) in form.reference_images"
+                :key="index"
+                class="grid gap-1"
+            >
+                <div class="flex gap-2">
+                    <Input
+                        v-model="form.reference_images[index]"
+                        type="url"
+                        inputmode="url"
+                        :placeholder="REFERENCE_PLACEHOLDER"
+                        :aria-label="`Reference image ${index + 1}`"
+                        :aria-invalid="
+                            error(`reference_images.${index}`)
+                                ? true
+                                : undefined
+                        "
+                    />
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        :aria-label="`Remove reference image ${index + 1}`"
+                        @click="removeReference(index)"
+                    >
+                        <X />
+                    </Button>
+                </div>
+                <InputError :message="error(`reference_images.${index}`)" />
+            </div>
+            <Button
+                v-if="form.reference_images.length < MAX_REFERENCES"
+                type="button"
+                variant="outline"
+                size="sm"
+                class="justify-self-start"
+                @click="addReference"
+            >
+                <Plus /> Add reference image
+            </Button>
+            <InputError :message="error('reference_images')" />
+        </fieldset>
+
+        <EstimatePanel :state="estimateState" :estimate="estimate" />
+
+        <div class="grid gap-2">
+            <Button type="submit" size="lg" :disabled="!canGenerate">
+                <Spinner v-if="form.processing" />
+                Generate
+                <template v-if="canGenerate && estimate">
+                    · at most {{ estimate.max }}</template
+                >
+            </Button>
+            <InputError :message="error('quoted_max_n')" />
+            <InputError :message="submitMessage" />
+        </div>
+    </form>
+</template>

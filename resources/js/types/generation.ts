@@ -1,0 +1,66 @@
+export type GenerationStatus =
+    | 'waiting'
+    | 'submitting'
+    | 'queued'
+    | 'processing'
+    | 'succeeded'
+    | 'failed';
+
+export type Size = '1024x1024' | '1536x1024' | '1024x1536';
+
+export type Quality = 'low' | 'medium' | 'high';
+
+export type TokenType =
+    | 'input_text_tokens'
+    | 'input_image_tokens'
+    | 'output_tokens'
+    | 'reasoning_tokens';
+
+/** Money arrives formatted by the server: cents to show, exact nanodollar amounts for tooltips. */
+export type PriceRange = {
+    min: string;
+    max: string;
+    min_exact: string;
+    max_exact: string;
+};
+
+export type Estimate = PriceRange & {
+    /** The maximum in nanodollars, echoed back on submit so the server can detect a price change. */
+    max_n: string;
+    lines: (PriceRange & {
+        type: TokenType;
+        tokens_min: number;
+        tokens_max: number;
+    })[];
+};
+
+export type GenerationParams = {
+    prompt: string;
+    size: Size;
+    quality: Quality;
+    reference_images: string[];
+};
+
+export type Generation = GenerationParams & {
+    id: string;
+    status: GenerationStatus;
+    error_message: string | null;
+    estimate: PriceRange;
+    charge: { amount: string; exact: string; capped: boolean } | null;
+    image_url: string | null;
+    created_at: string;
+};
+
+export const FINAL_STATUSES: GenerationStatus[] = ['succeeded', 'failed'];
+
+export const SIZES: { value: Size; label: string; aspect: string }[] = [
+    { value: '1024x1024', label: 'Square', aspect: 'aspect-square' },
+    { value: '1536x1024', label: 'Landscape', aspect: 'aspect-[3/2]' },
+    { value: '1024x1536', label: 'Portrait', aspect: 'aspect-[2/3]' },
+];
+
+export const QUALITIES: { value: Quality; label: string }[] = [
+    { value: 'low', label: 'Low' },
+    { value: 'medium', label: 'Medium' },
+    { value: 'high', label: 'High' },
+];

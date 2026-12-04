@@ -190,7 +190,7 @@ it('lets Postgres refuse a second charge for one generation', function () {
     $generation = Generation::factory()->processing()->create();
     sendWebhook(pixelforgeObject($generation, 'succeeded'), 'generation.succeeded');
 
-    LedgerEntry::query()->create(['user_id' => $generation->user_id, 'generation_id' => $generation->id, 'type' => LedgerEntry::CHARGE, 'amount_n' => -1]);
+    $generation->ledgerEntries()->create(['user_id' => $generation->user_id, 'type' => LedgerEntry::CHARGE, 'amount_n' => -1]);
 })->throws(UniqueConstraintViolationException::class);
 
 it('lets Postgres refuse a charge above the price shown before submit', function () {

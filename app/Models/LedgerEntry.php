@@ -3,7 +3,7 @@
 namespace App\Models;
 
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Attributes\Unguarded;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use LogicException;
@@ -18,7 +18,7 @@ use LogicException;
  * @property int $amount_n
  * @property CarbonImmutable $created_at
  */
-#[Unguarded]
+#[Fillable(['user_id', 'type', 'amount_n'])]
 class LedgerEntry extends Model
 {
     public const string CHARGE = 'charge';

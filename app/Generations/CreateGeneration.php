@@ -35,12 +35,12 @@ final readonly class CreateGeneration
             throw ValidationException::withMessages(['quoted_max_n' => 'Prices changed, review the new estimate.']);
         }
 
-        $generation = $user->generations()->create([
-            ...$params,
-            'status' => GenerationStatus::Waiting,
-            'estimate_min_n' => $estimate->min,
-            'estimate_max_n' => $estimate->max,
-        ]);
+        // Only the request is mass-assigned; status and the price guarantee are ours to set.
+        $generation = $user->generations()->make($params);
+        $generation->status = GenerationStatus::Waiting;
+        $generation->estimate_min_n = $estimate->min;
+        $generation->estimate_max_n = $estimate->max;
+        $generation->save();
 
         GenerationStatusChanged::dispatch($generation, null);
         ($this->fillSlots)();

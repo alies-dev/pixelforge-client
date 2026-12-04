@@ -73,6 +73,7 @@ it('says when an in-flight generation got its slot, so the page can tell a slow 
 });
 
 it('tells the user what to do next after a failure', function (string $code, string $action, ?string $resetsAt) {
+    $this->travelTo('2026-12-02 22:00:00');
     $user = User::factory()->create();
     Generation::factory()->failed($code)->for($user)->create(['completed_at' => '2026-12-02 21:47:00']);
 
@@ -84,6 +85,19 @@ it('tells the user what to do next after a failure', function (string $code, str
     'daily limit: wait for 00:00 UTC' => ['daily_limit_exceeded', 'wait', '2026-12-03T00:00:00Z'],
     'random failure: try again' => ['generation_failed', 'retry', null],
     'gave up sending: try again' => ['provider_busy', 'retry', null],
+]);
+
+it('offers a fresh try once the daily limit has reset', function (string $now, string $action, ?string $resetsAt) {
+    $user = User::factory()->create();
+    Generation::factory()->failed('daily_limit_exceeded')->for($user)->create(['completed_at' => '2026-12-02 21:47:00']);
+    $this->travelTo($now);
+
+    $this->actingAs($user)->get('/generations')->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('generations.0.failure', ['action' => $action, 'resets_at' => $resetsAt]));
+})->with([
+    'a second before' => ['2026-12-02 23:59:59', 'wait', '2026-12-03T00:00:00Z'],
+    'at the reset' => ['2026-12-03 00:00:00', 'retry', null],
+    'days later' => ['2026-12-05 10:00:00', 'retry', null],
 ]);
 
 it('says when the charge was capped at the quote', function () {

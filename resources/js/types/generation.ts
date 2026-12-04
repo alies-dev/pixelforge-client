@@ -35,6 +35,8 @@ export type Estimate = PriceRange & {
         shown: string;
         exact: string;
     }[];
+    /** The options these amounts were computed for, as the server validated them. */
+    quoted_for: { size: Size; quality: Quality; reference_images: number };
 };
 
 export type GenerationParams = {

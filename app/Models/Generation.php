@@ -47,7 +47,9 @@ use Illuminate\Support\Str;
 class Generation extends Model
 {
     /** @use HasFactory<GenerationFactory> */
-    use HasFactory, HasUuids;
+    use HasFactory;
+
+    use HasUuids;
 
     /** @return array<string, string> */
     protected function casts(): array

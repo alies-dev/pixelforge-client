@@ -103,7 +103,7 @@ const slow = computed(
         secondsSince(props.generation.claimed_at) > SLOW_AFTER_SECONDS,
 );
 
-/** "3 h 12 min" until Pixelforge's daily quota resets. */
+/** "3 h 12 min" until Pixelforge's daily quota resets; null once it has. */
 const resetsIn = computed(() => {
     const resetsAt = props.generation.failure?.resets_at;
 
@@ -111,14 +111,26 @@ const resetsIn = computed(() => {
         return null;
     }
 
-    const minutes = Math.max(
-        1,
-        Math.ceil((Date.parse(resetsAt) - now.value.getTime()) / 60_000),
+    const minutes = Math.ceil(
+        (Date.parse(resetsAt) - now.value.getTime()) / 60_000,
     );
+
+    if (minutes <= 0) {
+        return null;
+    }
 
     return minutes >= 60
         ? `${Math.floor(minutes / 60)} h ${minutes % 60} min`
         : `${minutes} min`;
+});
+
+/** The server sends "retry" once the reset has passed; this covers a page left open across midnight UTC. */
+const action = computed(() => {
+    const failure = props.generation.failure;
+
+    return failure?.action === 'wait' && resetsIn.value === null
+        ? 'retry'
+        : failure?.action;
 });
 </script>
 
@@ -281,7 +293,7 @@ const resetsIn = computed(() => {
 
             <template v-if="generation.failure">
                 <Button
-                    v-if="generation.failure.action === 'edit'"
+                    v-if="action === 'edit'"
                     variant="outline"
                     size="sm"
                     @click="$emit('edit', generation)"
@@ -289,7 +301,7 @@ const resetsIn = computed(() => {
                     <PencilLine /> Edit prompt
                 </Button>
                 <p
-                    v-else-if="generation.failure.action === 'wait'"
+                    v-else-if="action === 'wait'"
                     class="flex items-center gap-1.5 text-xs text-muted-foreground"
                 >
                     <Clock class="size-3.5" />

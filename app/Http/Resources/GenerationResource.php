@@ -53,13 +53,17 @@ final class GenerationResource extends JsonResource
     {
         $action = FailureReason::action($this->error_code ?? 'unknown');
 
-        return [
-            'action' => $action,
-            // Pixelforge's daily quota is per UTC day.
-            'resets_at' => $action === FailureReason::WAIT
-                ? ($this->completed_at ?? now())->utc()->addDay()->startOfDay()->toIso8601ZuluString()
-                : null,
-        ];
+        if ($action !== FailureReason::WAIT) {
+            return ['action' => $action, 'resets_at' => null];
+        }
+
+        // Pixelforge's daily quota is per UTC day.
+        $resetsAt = ($this->completed_at ?? now())->utc()->addDay()->startOfDay();
+
+        // Once that day is over the limit no longer explains this failure, so the card offers a fresh try instead.
+        return $resetsAt->isFuture()
+            ? ['action' => $action, 'resets_at' => $resetsAt->toIso8601ZuluString()]
+            : ['action' => FailureReason::RETRY, 'resets_at' => null];
     }
 
     private function hasImage(): bool

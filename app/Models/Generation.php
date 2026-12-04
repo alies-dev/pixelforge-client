@@ -6,7 +6,7 @@ use App\Enums\GenerationStatus;
 use App\Pixelforge\PixelforgeGeneration;
 use Carbon\CarbonImmutable;
 use Database\Factories\GenerationFactory;
-use Illuminate\Database\Eloquent\Attributes\Unguarded;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -43,7 +43,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Unguarded]
+#[Fillable(['prompt', 'size', 'quality', 'reference_images'])]
 class Generation extends Model
 {
     /** @use HasFactory<GenerationFactory> */

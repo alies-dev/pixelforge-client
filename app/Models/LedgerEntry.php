@@ -19,7 +19,7 @@ use LogicException;
  * @property CarbonImmutable $created_at
  */
 #[Fillable(['user_id', 'type', 'amount_n'])]
-class LedgerEntry extends Model
+final class LedgerEntry extends Model
 {
     public const string CHARGE = 'charge';
 
@@ -27,8 +27,8 @@ class LedgerEntry extends Model
 
     protected static function booted(): void
     {
-        static::updating(fn () => throw new LogicException('Ledger entries are append-only.'));
-        static::deleting(fn () => throw new LogicException('Ledger entries are append-only.'));
+        self::updating(fn () => throw new LogicException('Ledger entries are append-only.'));
+        self::deleting(fn () => throw new LogicException('Ledger entries are append-only.'));
     }
 
     /** @return array<string, string> */

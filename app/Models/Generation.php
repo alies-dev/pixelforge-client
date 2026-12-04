@@ -44,7 +44,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $updated_at
  */
 #[Fillable(['prompt', 'size', 'quality', 'reference_images'])]
-class Generation extends Model
+final class Generation extends Model
 {
     /** @use HasFactory<GenerationFactory> */
     use HasFactory;

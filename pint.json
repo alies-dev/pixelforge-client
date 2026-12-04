@@ -1,6 +1,7 @@
 {
     "preset": "laravel",
     "rules": {
+        "final_class": true,
         "single_trait_insert_per_statement": true
     }
 }

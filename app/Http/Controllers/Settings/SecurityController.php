@@ -11,7 +11,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Laravel\Fortify\Features;
 
-class SecurityController extends Controller
+final class SecurityController extends Controller
 {
     /**
      * Show the user's security settings page.

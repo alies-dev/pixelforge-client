@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 /**
  * @extends Factory<Generation>
  */
-class GenerationFactory extends Factory
+final class GenerationFactory extends Factory
 {
     /** @return array<string, mixed> */
     public function definition(): array

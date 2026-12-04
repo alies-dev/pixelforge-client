@@ -8,7 +8,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
 use Tests\TestCase;
 
-class TwoFactorChallengeTest extends TestCase
+final class TwoFactorChallengeTest extends TestCase
 {
     use RefreshDatabase;
 

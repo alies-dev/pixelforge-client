@@ -124,11 +124,13 @@ it('ignores blank reference rows and points errors at the row they belong to', f
     fakePricing();
     $user = User::factory()->create();
 
+    // The page labels the lines from quoted_for, so a blank row must not read as "2 reference images".
     $this->actingAs($user)
-        ->postJson('/generations/estimate', workedExample(['reference_images' => ['', 'https://example.com/a.png']]))
+        ->postJson('/generations/estimate', workedExample(['reference_images' => ['', 'https://example.com/a.png', '   ']]))
         ->assertOk()
         ->assertJsonPath('lines.1.type', 'input_image_tokens')
-        ->assertJsonPath('lines.1.tokens_max', 765);
+        ->assertJsonPath('lines.1.tokens_max', 765)
+        ->assertJsonPath('quoted_for', ['size' => '1536x1024', 'quality' => 'high', 'reference_images' => 1]);
 
     $this->actingAs($user)
         ->postJson('/generations/estimate', workedExample(['reference_images' => ['', 'ftp://example.com/a.png']]))

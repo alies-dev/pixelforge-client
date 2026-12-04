@@ -47,9 +47,16 @@ final class GenerationController
             return response()->json(['message' => 'Pricing is unavailable right now. Try again in a moment.'], 503);
         }
 
-        return response()->json(
-            Pricing::estimate($prices, $params['prompt'], $params['quality'], $params['size'], count($params['reference_images']))->toArray(),
-        );
+        return response()->json([
+            ...Pricing::estimate($prices, $params['prompt'], $params['quality'], $params['size'], count($params['reference_images']))->toArray(),
+            // What was priced, as validated (blank reference rows dropped): the page labels the lines with this, never
+            // with options picked after the request left.
+            'quoted_for' => [
+                'size' => $params['size'],
+                'quality' => $params['quality'],
+                'reference_images' => count($params['reference_images']),
+            ],
+        ]);
     }
 
     public function store(StoreGenerationRequest $request, CreateGeneration $createGeneration, #[CurrentUser] User $user): RedirectResponse

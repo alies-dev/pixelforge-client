@@ -7,8 +7,9 @@ import {
     CollapsibleTrigger,
 } from '@/components/ui/collapsible';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
 import { QUALITIES, SIZES } from '@/types/generation';
-import type { Estimate, Quality, Size } from '@/types/generation';
+import type { Estimate } from '@/types/generation';
 
 export type EstimateState =
     | 'idle'
@@ -17,27 +18,24 @@ export type EstimateState =
     | 'invalid'
     | 'unavailable';
 
-const props = defineProps<{
+defineProps<{
     state: EstimateState;
     estimate: Estimate | null;
-    size: Size;
-    quality: Quality;
-    references: number;
 }>();
 
 type Line = Estimate['lines'][number];
 
-/** Plain words for what each part of the price pays for. */
-function label(line: Line): string {
+/** Plain words for what each part of the price pays for, from the options the quote was computed for. */
+function label(line: Line, quoted: Estimate['quoted_for']): string {
     switch (line.type) {
         case 'input_text_tokens':
             return 'Your prompt';
         case 'input_image_tokens':
-            return props.references === 1
+            return quoted.reference_images === 1
                 ? 'Reference image'
-                : `${props.references} reference images`;
+                : `${quoted.reference_images} reference images`;
         case 'output_tokens':
-            return `Image (${SIZES.find((s) => s.value === props.size)?.label.toLowerCase()}, ${QUALITIES.find((q) => q.value === props.quality)?.label.toLowerCase()} quality)`;
+            return `Image (${SIZES.find((s) => s.value === quoted.size)?.label.toLowerCase()}, ${QUALITIES.find((q) => q.value === quoted.quality)?.label.toLowerCase()} quality)`;
         case 'reasoning_tokens':
             return 'Model thinking';
     }
@@ -80,7 +78,15 @@ function tokens(line: Line): string {
             v-else
             class="space-y-3 transition-opacity"
             :class="{ 'opacity-60': state === 'loading' }"
+            :aria-busy="state === 'loading'"
         >
+            <p
+                v-if="state === 'loading'"
+                class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"
+            >
+                <Spinner class="size-3 motion-reduce:animate-none" />
+                Updating the price for your changes…
+            </p>
             <div>
                 <p class="text-2xl font-semibold tracking-tight">
                     <PriceWithExact :price="estimate" />
@@ -114,7 +120,7 @@ function tokens(line: Line): string {
                                 class="border-t first:border-t-0"
                             >
                                 <th class="py-1.5 pr-2 text-left font-medium">
-                                    {{ label(line) }}
+                                    {{ label(line, estimate.quoted_for) }}
                                 </th>
                                 <td class="py-1.5 text-right">
                                     <PriceWithExact

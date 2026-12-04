@@ -126,6 +126,12 @@ watch(params, () => {
     form.clearErrors();
     submitMessage.value = '';
     acknowledged.value = '';
+
+    // The shown amounts belong to the old options: say so now, not after the debounce.
+    if (estimateState.value === 'ready') {
+        estimateState.value = 'loading';
+    }
+
     void scheduleEstimate();
 });
 
@@ -366,11 +372,6 @@ defineExpose({ prefill, start });
             class="scroll-mt-4"
             :state="estimateState"
             :estimate="estimate"
-            :size="form.size"
-            :quality="form.quality"
-            :references="
-                form.reference_images.filter((url) => url !== '').length
-            "
         />
 
         <!-- On phones the price and the button stay pinned together at the bottom of the screen. -->
@@ -385,6 +386,12 @@ defineExpose({ prefill, start });
             >
                 {{ estimate.min }} – {{ estimate.max }} · price details
             </button>
+            <p
+                v-else-if="estimateState === 'loading'"
+                class="text-xs text-muted-foreground md:hidden"
+            >
+                Updating the price…
+            </p>
             <Button
                 type="submit"
                 size="lg"

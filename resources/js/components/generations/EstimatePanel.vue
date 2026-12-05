@@ -135,10 +135,11 @@ function tokens(line: Line): string {
                         </tbody>
                     </table>
                     <p class="mt-2 text-xs text-muted-foreground">
-                        The length of your prompt and how long the model thinks
-                        are only known once the image is done, so those parts
-                        are ranges. You pay the actual amount, never more than
-                        the maximum above.
+                        Billed prompt usage and model thinking vary, so those
+                        lines are ranges. Each line is rounded on its own and
+                        the total is rounded once, so lines need not add up to
+                        it. You pay the actual amount, never more than the
+                        maximum above.
                     </p>
                 </CollapsibleContent>
             </Collapsible>

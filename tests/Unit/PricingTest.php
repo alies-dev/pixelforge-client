@@ -144,3 +144,42 @@ it('hides lines that cost nothing and never shows a line above the headline rang
         // $0.055 exactly: rounding it up to $0.06 alone would sit above the $0.05 minimum of the headline.
         ->and($shown['lines'][1]['shown'])->toBe('$0.05 – $0.06');
 });
+
+it('shows a fixed amount below a cent as below a cent, not as a range', function () {
+    $lines = collect(Pricing::estimate(livePrices(), 'A fox', 'low', '1024x1024', 1)->toArray()['lines'])->keyBy('type');
+
+    expect($lines['input_image_tokens']['shown'])->toBe('< $0.01');
+});
+
+it('keeps every line within the headline and the lines together around it', function () {
+    /** @return array{int, int} shown amount as [low, high] cents */
+    $cents = function (string $shown): array {
+        $amount = fn (string $usd): int => (int) round((float) ltrim($usd, '$') * 100);
+
+        return match (true) {
+            $shown === '< $0.01' => [0, 1],
+            str_starts_with($shown, 'up to ') => [0, $amount(substr($shown, 6))],
+            str_contains($shown, ' – ') => array_map($amount, explode(' – ', $shown)),
+            default => [$amount($shown), $amount($shown)],
+        };
+    };
+
+    foreach (['low', 'medium', 'high'] as $quality) {
+        foreach (['1024x1024', '1536x1024', '1024x1536'] as $size) {
+            foreach (range(0, 4) as $references) {
+                foreach ([1, 3, 4, 5, 87, 400, 401, 1999, 4000] as $length) {
+                    $shown = Pricing::estimate(livePrices(), str_repeat('a', $length), $quality, $size, $references)->toArray();
+                    [$min] = $cents($shown['min']);
+                    [, $max] = $cents($shown['max']);
+                    $lines = array_map(fn (array $line): array => $cents($line['shown']), $shown['lines']);
+
+                    foreach ($lines as [$low, $high]) {
+                        expect($low)->toBeLessThanOrEqual($min)->and($high)->toBeLessThanOrEqual($max);
+                    }
+                    expect(array_sum(array_column($lines, 0)))->toBeLessThanOrEqual($min)
+                        ->and(array_sum(array_column($lines, 1)))->toBeGreaterThanOrEqual($max);
+                }
+            }
+        }
+    }
+});

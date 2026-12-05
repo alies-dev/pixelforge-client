@@ -61,7 +61,8 @@ final class GenerationController
 
     public function store(StoreGenerationRequest $request, CreateGeneration $createGeneration, #[CurrentUser] User $user): RedirectResponse
     {
-        $createGeneration($user, $request->generation(), $request->integer('quoted_max_n'));
+        $generation = $createGeneration($user, $request->generation(), $request->integer('quoted_max_n'));
+        Inertia::flash('generation_id', $generation->id);
 
         return to_route('generations.index');
     }

@@ -63,18 +63,23 @@ function pauseForSubmit(): void {
     cancelPoll?.();
 }
 
-async function showNewest(): Promise<void> {
+async function showGeneration(id?: string): Promise<void> {
     await nextTick();
-    history.value?.firstElementChild?.scrollIntoView({
+    const card = id
+        ? history.value?.querySelector(
+              `[data-generation-id="${CSS.escape(id)}"]`,
+          )
+        : history.value?.firstElementChild;
+    card?.scrollIntoView({
         behavior: scrollBehavior.value,
         block: 'center',
     });
 }
 
 /** On a phone the form fills the screen, so the new card would appear out of sight. */
-function submitted(): void {
-    if (window.matchMedia('(max-width: 1023.98px)').matches) {
-        void showNewest();
+function submitted(id: string): void {
+    if (window.matchMedia('(max-width: 767.98px)').matches) {
+        void showGeneration(id);
     }
 }
 
@@ -125,7 +130,7 @@ function prefill(
                     @submit-start="pauseForSubmit"
                     @submit-finish="submitting = false"
                     @submitted="submitted"
-                    @view="showNewest"
+                    @view="showGeneration"
                 />
             </section>
 
@@ -170,6 +175,7 @@ function prefill(
                         v-for="generation in generations"
                         :key="generation.id"
                         :generation="generation"
+                        :data-generation-id="generation.id"
                         @retry="prefill($event)"
                         @edit="prefill"
                     />

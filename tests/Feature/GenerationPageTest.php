@@ -178,7 +178,7 @@ it('saves the generation with the quoted range and gives it a free slot', functi
     Event::fake([GenerationStatusChanged::class]);
     $user = User::factory()->create();
 
-    $this->actingAs($user)
+    $response = $this->actingAs($user)
         ->post('/generations', workedExample(['quoted_max_n' => '467343750']))
         ->assertRedirect('/generations');
 
@@ -188,6 +188,7 @@ it('saves the generation with the quoted range and gives it a free slot', functi
         ->and($generation->estimate_max_n)->toBe(467_343_750)
         ->and($generation->reference_images)->toBe(['https://example.com/a.png', 'https://example.com/b.png']);
     Queue::assertPushed(SubmitGeneration::class, fn (SubmitGeneration $job) => $job->generationId === $generation->id);
+    $response->assertInertiaFlash('generation_id', $generation->id);
     Event::assertDispatched(GenerationStatusChanged::class, fn (GenerationStatusChanged $event) => $event->from === null);
 });
 

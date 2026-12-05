@@ -179,7 +179,10 @@ const action = computed(() => {
                 >
                     {{ status.detail }}
                 </span>
-                <span class="ml-auto text-xs text-muted-foreground">
+                <span
+                    class="ml-auto text-xs text-muted-foreground"
+                    aria-hidden="true"
+                >
                     {{ createdAgo }}
                 </span>
             </div>
@@ -220,7 +223,10 @@ const action = computed(() => {
                         >
                     </li>
                 </ol>
-                <p class="text-xs text-muted-foreground tabular-nums">
+                <p
+                    class="text-xs text-muted-foreground tabular-nums"
+                    aria-hidden="true"
+                >
                     {{ elapsed }} so far
                 </p>
                 <p

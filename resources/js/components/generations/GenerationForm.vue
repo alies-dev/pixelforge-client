@@ -45,9 +45,10 @@ const estimator = useHttp<GenerationParams, Estimate>({ ...form.data() });
 const estimate = ref<Estimate | null>(null);
 const estimateState = ref<EstimateState>('idle');
 const submitMessage = ref('');
-/** The parameters and price of the last accepted submit: the same form again is most likely a double click. */
+/** Parameters and price of the last accepted submit; repeat generation needs a deliberate separate action. */
 const submittedFor = ref('');
 const acknowledged = ref('');
+const allowRepeat = ref(false);
 /** The parameters the current estimate was quoted for: Generate stays off until the quote matches the form. */
 const quotedFor = ref('');
 const promptInput = useTemplateRef<HTMLTextAreaElement>('promptInput');
@@ -70,7 +71,8 @@ const canGenerate = computed(
         throttledFor.value === 0 &&
         estimateState.value === 'ready' &&
         quotedFor.value === params.value &&
-        !form.processing,
+        !form.processing &&
+        (!isRepeat.value || allowRepeat.value),
 );
 
 function error(field: string): string | undefined {
@@ -127,6 +129,7 @@ watch(params, () => {
     form.clearErrors();
     submitMessage.value = '';
     acknowledged.value = '';
+    allowRepeat.value = false;
 
     // The shown amounts belong to the old options: say so now, not after the debounce.
     if (estimateState.value === 'ready') {
@@ -160,6 +163,7 @@ function submit(): void {
             onFinish: () => emit('submitFinish'),
             onSuccess: () => {
                 submittedFor.value = submitted;
+                allowRepeat.value = false;
                 acknowledged.value = `Queued · at most ${atMost}`;
                 emit('submitted');
             },
@@ -217,6 +221,7 @@ async function prefill(
     form.quality = values.quality;
     form.reference_images = [...values.reference_images];
     await nextTick();
+    allowRepeat.value = isRepeat.value;
     scheduleEstimate.cancel();
     void refreshEstimate();
     if (field === 'references') {
@@ -413,11 +418,28 @@ defineExpose({ prefill, start });
                     Try again in {{ throttledFor }} s
                 </template>
                 <template v-else>
-                    {{ isRepeat ? 'Generate another' : 'Generate' }}
+                    {{
+                        isRepeat && !allowRepeat
+                            ? 'Already queued'
+                            : isRepeat
+                              ? 'Generate another'
+                              : 'Generate'
+                    }}
                     <template v-if="canGenerate && estimate">
                         · at most {{ estimate.max }}</template
                     >
                 </template>
+            </Button>
+            <Button
+                v-if="isRepeat"
+                type="button"
+                variant="ghost"
+                size="sm"
+                :aria-pressed="allowRepeat"
+                :disabled="form.processing"
+                @click="allowRepeat = !allowRepeat"
+            >
+                Use the same settings again
             </Button>
             <p
                 v-if="acknowledged"

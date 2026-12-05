@@ -92,9 +92,12 @@ function start(prompt: string): void {
     });
 }
 
-/** Retry and edit both prefill the form for a fresh quote (A5); edit also selects the prompt to rewrite it. */
-function prefill(generation: Generation, selectPrompt = false): void {
-    void form.value?.prefill(generation, selectPrompt);
+/** Both actions prefill the form for a fresh quote (A5). */
+function prefill(
+    generation: Generation,
+    field?: 'prompt' | 'references',
+): void {
+    void form.value?.prefill(generation, field);
     formSection.value?.scrollIntoView({
         behavior: scrollBehavior.value,
         block: 'start',
@@ -169,7 +172,7 @@ function prefill(generation: Generation, selectPrompt = false): void {
                         :key="generation.id"
                         :generation="generation"
                         @retry="prefill($event)"
-                        @edit="prefill($event, true)"
+                        @edit="prefill"
                     />
                 </ul>
 

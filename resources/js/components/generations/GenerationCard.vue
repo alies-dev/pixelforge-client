@@ -13,7 +13,7 @@ const props = defineProps<{ generation: Generation }>();
 
 defineEmits<{
     retry: [generation: Generation];
-    edit: [generation: Generation];
+    edit: [generation: Generation, field: 'prompt' | 'references'];
 }>();
 
 const STATUS: Record<
@@ -293,13 +293,30 @@ const action = computed(() => {
 
             <template v-if="generation.failure">
                 <Button
-                    v-if="action === 'edit'"
+                    v-if="action === 'edit_prompt' || action === 'edit_request'"
                     variant="outline"
                     size="sm"
-                    @click="$emit('edit', generation)"
+                    @click="
+                        $emit(
+                            'edit',
+                            generation,
+                            action === 'edit_prompt' ? 'prompt' : 'references',
+                        )
+                    "
                 >
-                    <PencilLine /> Edit prompt
+                    <PencilLine />
+                    {{
+                        action === 'edit_prompt'
+                            ? 'Edit prompt'
+                            : 'Edit request'
+                    }}
                 </Button>
+                <p
+                    v-else-if="action === 'unavailable'"
+                    class="text-xs font-medium text-muted-foreground"
+                >
+                    Temporarily unavailable
+                </p>
                 <p
                     v-else-if="action === 'wait'"
                     class="flex items-center gap-1.5 text-xs text-muted-foreground"

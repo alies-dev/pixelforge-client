@@ -51,6 +51,7 @@ const acknowledged = ref('');
 /** The parameters the current estimate was quoted for: Generate stays off until the quote matches the form. */
 const quotedFor = ref('');
 const promptInput = useTemplateRef<HTMLTextAreaElement>('promptInput');
+const references = useTemplateRef<HTMLFieldSetElement>('references');
 const estimatePanel =
     useTemplateRef<InstanceType<typeof EstimatePanel>>('estimatePanel');
 
@@ -206,7 +207,7 @@ function removeReference(index: number): void {
 /** Retry: the same parameters with a fresh quote; the user reviews the price and presses Generate. */
 async function prefill(
     values: GenerationParams,
-    selectPrompt = false,
+    field?: 'prompt' | 'references',
 ): Promise<void> {
     form.clearErrors();
     submitMessage.value = '';
@@ -218,9 +219,18 @@ async function prefill(
     await nextTick();
     scheduleEstimate.cancel();
     void refreshEstimate();
+    if (field === 'references') {
+        const target =
+            references.value?.querySelector('input') ??
+            references.value?.querySelector('button');
+        target?.focus({ preventScroll: true });
+
+        return;
+    }
+
     promptInput.value?.focus({ preventScroll: true });
 
-    if (selectPrompt) {
+    if (field === 'prompt') {
         promptInput.value?.select();
     }
 }
@@ -313,7 +323,7 @@ defineExpose({ prefill, start });
             <InputError :message="error('quality')" />
         </fieldset>
 
-        <fieldset class="grid gap-2">
+        <fieldset ref="references" class="grid gap-2">
             <legend class="text-sm font-medium">
                 Reference images
                 <span class="font-normal text-muted-foreground">

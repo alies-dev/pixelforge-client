@@ -80,8 +80,11 @@ it('tells the user what to do next after a failure', function (string $code, str
     $this->actingAs($user)->get('/generations')->assertInertia(fn (AssertableInertia $page) => $page
         ->where('generations.0.failure', ['action' => $action, 'resets_at' => $resetsAt]));
 })->with([
-    'declined prompt: edit it' => ['content_policy_violation', 'edit', null],
-    'rejected parameters: edit them' => ['validation_failed', 'edit', null],
+    'declined prompt: edit it' => ['content_policy_violation', 'edit_prompt', null],
+    'rejected parameters: edit them' => ['validation_failed', 'edit_request', null],
+    'invalid key: unavailable' => ['invalid_api_key', 'unavailable', null],
+    'missing endpoint: unavailable' => ['not_found', 'unavailable', null],
+    'conflicting integration key: unavailable' => ['idempotency_key_reused', 'unavailable', null],
     'daily limit: wait for 00:00 UTC' => ['daily_limit_exceeded', 'wait', '2026-12-03T00:00:00Z'],
     'random failure: try again' => ['generation_failed', 'retry', null],
     'gave up sending: try again' => ['provider_busy', 'retry', null],

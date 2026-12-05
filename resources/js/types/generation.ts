@@ -48,7 +48,7 @@ export type GenerationParams = {
 
 /** What a failed generation lets the user do: fix the request, wait for the daily reset, or try again. */
 export type Failure = {
-    action: 'edit' | 'wait' | 'retry';
+    action: 'edit_prompt' | 'edit_request' | 'wait' | 'retry' | 'unavailable';
     resets_at: string | null;
 };
 

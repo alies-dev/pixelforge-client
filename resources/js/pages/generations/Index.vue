@@ -56,6 +56,37 @@ watch(shouldPoll, (active) => (active ? poll.start() : poll.stop()), {
     immediate: true,
 });
 
+const announcement = ref('');
+const statuses = new Map(
+    props.generations.map((generation) => [generation.id, generation.status]),
+);
+
+watch(
+    () => props.generations,
+    (generations) => {
+        const changed = generations.find((generation) => {
+            const before = statuses.get(generation.id);
+
+            return (
+                before !== undefined &&
+                before !== generation.status &&
+                FINAL_STATUSES.includes(generation.status)
+            );
+        });
+        statuses.clear();
+        generations.forEach((generation) =>
+            statuses.set(generation.id, generation.status),
+        );
+
+        if (changed) {
+            announcement.value =
+                changed.status === 'succeeded'
+                    ? 'Image ready.'
+                    : 'Generation failed. You were not charged.';
+        }
+    },
+);
+
 function pauseForSubmit(): void {
     submitting.value = true;
     poll.stop();
@@ -140,6 +171,7 @@ function prefill(
                     description="Live status, price and image of everything you generated."
                 />
                 <h2 id="history" class="sr-only">History</h2>
+                <p role="status" class="sr-only">{{ announcement }}</p>
 
                 <div
                     v-if="generations.length === 0"

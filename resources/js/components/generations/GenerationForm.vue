@@ -2,7 +2,7 @@
 import { HttpCancelledError } from '@inertiajs/core';
 import { useForm, useHttp } from '@inertiajs/vue3';
 import { Check, Plus, X } from '@lucide/vue';
-import { useDebounceFn, useNow } from '@vueuse/core';
+import { useDebounceFn, useIntervalFn } from '@vueuse/core';
 import {
     computed,
     nextTick,
@@ -62,7 +62,24 @@ const params = computed(() => JSON.stringify(form.data()));
 const isRepeat = computed(() => submittedFor.value === params.value);
 /** After a 429, Generate stays off until the server's Retry-After has passed. */
 const throttledUntil = ref(0);
-const now = useNow();
+const now = ref(new Date());
+const throttleClock = useIntervalFn(
+    () => {
+        now.value = new Date();
+
+        if (throttledUntil.value <= now.value.getTime()) {
+            throttleClock.pause();
+        }
+    },
+    1000,
+    { immediate: false },
+);
+watch(throttledUntil, (until) => {
+    if (until > Date.now()) {
+        now.value = new Date();
+        throttleClock.resume();
+    }
+});
 const throttledFor = computed(() =>
     Math.max(0, Math.ceil((throttledUntil.value - now.value.getTime()) / 1000)),
 );
@@ -142,6 +159,7 @@ watch(params, () => {
 onScopeDispose(() => {
     scheduleEstimate.cancel();
     estimator.cancel();
+    throttleClock.pause();
 });
 
 function submit(): void {
@@ -176,9 +194,8 @@ function submit(): void {
                     throttledUntil.value =
                         Date.now() +
                         (Number.isFinite(seconds) ? seconds : 60) * 1000;
-                    submitMessage.value =
-                        'That is 10 images in a minute, the most we send at once.';
 
+                    submitMessage.value = 'Too many submissions in a minute.';
                     return false;
                 }
             },

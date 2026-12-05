@@ -165,7 +165,6 @@ function prefill(
                     v-else
                     ref="history"
                     class="grid items-start gap-4 sm:grid-cols-2 2xl:grid-cols-3"
-                    aria-live="polite"
                 >
                     <GenerationCard
                         v-for="generation in generations"

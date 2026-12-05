@@ -25,8 +25,8 @@ import type { Estimate, GenerationParams } from '@/types/generation';
 const emit = defineEmits<{
     submitStart: [];
     submitFinish: [];
-    submitted: [];
-    view: [];
+    submitted: [id: string];
+    view: [id: string];
 }>();
 
 const MAX_PROMPT = 4000;
@@ -48,6 +48,7 @@ const submitMessage = ref('');
 /** Parameters and price of the last accepted submit; repeat generation needs a deliberate separate action. */
 const submittedFor = ref('');
 const acknowledged = ref('');
+const acknowledgedGeneration = ref('');
 const allowRepeat = ref(false);
 /** The parameters the current estimate was quoted for: Generate stays off until the quote matches the form. */
 const quotedFor = ref('');
@@ -179,11 +180,15 @@ function submit(): void {
                 emit('submitStart');
             },
             onFinish: () => emit('submitFinish'),
-            onSuccess: () => {
+            onSuccess: (page) => {
                 submittedFor.value = submitted;
+                acknowledgedGeneration.value =
+                    typeof page.flash.generation_id === 'string'
+                        ? page.flash.generation_id
+                        : '';
                 allowRepeat.value = false;
                 acknowledged.value = `Queued · at most ${atMost}`;
-                emit('submitted');
+                emit('submitted', acknowledgedGeneration.value);
             },
             onHttpException: (response) => {
                 if (response.status === 429) {
@@ -468,7 +473,7 @@ defineExpose({ prefill, start });
                 <button
                     type="button"
                     class="underline underline-offset-4"
-                    @click="emit('view')"
+                    @click="emit('view', acknowledgedGeneration)"
                 >
                     View
                 </button>

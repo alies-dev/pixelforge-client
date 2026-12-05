@@ -69,6 +69,7 @@ final readonly class Estimate
 
         return match (true) {
             $low === $high => $high,
+            $min === $max && $max < 10_000_000 => '< $0.01',
             $min < 10_000_000 => "up to {$high}",
             default => "{$low} – {$high}",
         };

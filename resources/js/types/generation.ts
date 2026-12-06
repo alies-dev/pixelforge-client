@@ -39,6 +39,13 @@ export type Estimate = PriceRange & {
     quoted_for: { size: Size; quality: Quality; reference_images: number };
 };
 
+export type EstimateState =
+    | 'idle'
+    | 'loading'
+    | 'ready'
+    | 'invalid'
+    | 'unavailable';
+
 export type GenerationParams = {
     prompt: string;
     size: Size;

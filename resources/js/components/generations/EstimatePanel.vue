@@ -9,14 +9,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { QUALITIES, SIZES } from '@/types/generation';
-import type { Estimate } from '@/types/generation';
-
-export type EstimateState =
-    | 'idle'
-    | 'loading'
-    | 'ready'
-    | 'invalid'
-    | 'unavailable';
+import type { Estimate, EstimateState } from '@/types/generation';
 
 defineProps<{
     state: EstimateState;

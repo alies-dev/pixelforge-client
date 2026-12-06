@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { HttpCancelledError } from '@inertiajs/core';
 import { useForm, useHttp } from '@inertiajs/vue3';
 import { Check, Plus, X } from '@lucide/vue';
-import { useDebounceFn, useIntervalFn } from '@vueuse/core';
+import { useIntervalFn } from '@vueuse/core';
 import {
     computed,
     nextTick,
@@ -12,12 +11,12 @@ import {
     watch,
 } from 'vue';
 import EstimatePanel from '@/components/generations/EstimatePanel.vue';
-import type { EstimateState } from '@/components/generations/EstimatePanel.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { useEstimate } from '@/composables/useEstimate';
 import { estimate as estimateRoute, store } from '@/routes/generations';
 import { QUALITIES, SIZES } from '@/types/generation';
 import type { Estimate, GenerationParams } from '@/types/generation';
@@ -41,17 +40,29 @@ const form = useForm<GenerationParams>({
     reference_images: [],
 });
 const estimator = useHttp<GenerationParams, Estimate>({ ...form.data() });
+const {
+    params,
+    estimate,
+    state: estimateState,
+    quotedFor,
+    invalidate,
+    refreshNow,
+} = useEstimate(() => form.data(), {
+    post: (values) => {
+        Object.assign(estimator, values);
 
-const estimate = ref<Estimate | null>(null);
-const estimateState = ref<EstimateState>('idle');
+        return estimator.post(estimateRoute.url());
+    },
+    cancel: () => estimator.cancel(),
+    clearErrors: () => estimator.clearErrors(),
+});
+
 const submitMessage = ref('');
 /** Parameters and price of the last accepted submit; repeat generation needs a deliberate separate action. */
 const submittedFor = ref('');
 const acknowledged = ref('');
 const acknowledgedGeneration = ref('');
 const allowRepeat = ref(false);
-/** The parameters the current estimate was quoted for: Generate stays off until the quote matches the form. */
-const quotedFor = ref('');
 const promptInput = useTemplateRef<HTMLTextAreaElement>('promptInput');
 const references = useTemplateRef<HTMLFieldSetElement>('references');
 const estimatePanel =
@@ -59,7 +70,6 @@ const estimatePanel =
 
 /** Pixelforge counts Unicode code points; String.length and maxlength count UTF-16 units, so emoji would count twice. */
 const promptLength = computed(() => Array.from(form.prompt.trim()).length);
-const params = computed(() => JSON.stringify(form.data()));
 const isRepeat = computed(() => submittedFor.value === params.value);
 /** After a 429, Generate stays off until the server's Retry-After has passed. */
 const throttledUntil = ref(0);
@@ -102,66 +112,15 @@ function error(field: string): string | undefined {
     return errors[field];
 }
 
-async function refreshEstimate(): Promise<void> {
-    estimator.cancel();
-
-    if (form.prompt.trim() === '') {
-        estimate.value = null;
-        estimateState.value = 'idle';
-        estimator.clearErrors();
-
-        return;
-    }
-
-    const quoting = params.value;
-    Object.assign(estimator, form.data());
-    estimateState.value = 'loading';
-
-    try {
-        const result = await estimator.post(estimateRoute.url());
-
-        if (result === undefined) {
-            // 422: the field errors are on the estimator and shown inline.
-            estimate.value = null;
-            estimateState.value = 'invalid';
-
-            return;
-        }
-
-        estimator.clearErrors();
-        estimate.value = result;
-        quotedFor.value = quoting;
-        estimateState.value = 'ready';
-    } catch (exception) {
-        if (exception instanceof HttpCancelledError) {
-            return;
-        }
-
-        estimate.value = null;
-        estimateState.value = 'unavailable';
-    }
-}
-
-const scheduleEstimate = useDebounceFn(refreshEstimate, 300);
 watch(params, () => {
     form.clearErrors();
     submitMessage.value = '';
     acknowledged.value = '';
     allowRepeat.value = false;
-
-    // The shown amounts belong to the old options: say so now, not after the debounce.
-    if (estimateState.value === 'ready') {
-        estimateState.value = 'loading';
-    }
-
-    void scheduleEstimate();
+    invalidate();
 });
 
-onScopeDispose(() => {
-    scheduleEstimate.cancel();
-    estimator.cancel();
-    throttleClock.pause();
-});
+onScopeDispose(() => throttleClock.pause());
 
 function submit(): void {
     if (!canGenerate.value || estimate.value === null) {
@@ -207,7 +166,7 @@ function submit(): void {
             preserveScroll: true,
             onError: (errors) => {
                 if ('quoted_max_n' in errors) {
-                    void refreshEstimate();
+                    void refreshNow();
                 }
             },
         },
@@ -237,15 +196,13 @@ async function prefill(
 ): Promise<void> {
     form.clearErrors();
     submitMessage.value = '';
-    quotedFor.value = '';
     form.prompt = values.prompt;
     form.size = values.size;
     form.quality = values.quality;
     form.reference_images = [...values.reference_images];
     await nextTick();
     allowRepeat.value = isRepeat.value;
-    scheduleEstimate.cancel();
-    void refreshEstimate();
+    void refreshNow();
     if (field === 'references') {
         const target =
             references.value?.querySelector('input') ??
@@ -416,7 +373,11 @@ defineExpose({ prefill, start });
             class="grid gap-2 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:border-t max-md:bg-background/95 max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:shadow-lg max-md:backdrop-blur"
         >
             <button
-                v-if="estimate && estimateState === 'ready'"
+                v-if="
+                    estimate &&
+                    estimateState === 'ready' &&
+                    quotedFor === params
+                "
                 type="button"
                 class="text-left text-xs text-muted-foreground underline underline-offset-4 md:hidden"
                 @click="showEstimate"

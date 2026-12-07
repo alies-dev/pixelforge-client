@@ -7,6 +7,7 @@ use App\Analytics\LogAnalyticsSink;
 use App\Pixelforge\PixelforgeClient;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
@@ -50,6 +51,9 @@ final class AppServiceProvider extends ServiceProvider
         DB::prohibitDestructiveCommands(
             app()->isProduction(),
         );
+
+        // A key missing from #[Fillable] would otherwise be dropped silently, e.g. a ledger row without its user.
+        Model::preventSilentlyDiscardingAttributes(! app()->isProduction());
 
         Password::defaults(fn (): ?Password => app()->isProduction()
             ? Password::min(12)

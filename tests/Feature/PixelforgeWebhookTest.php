@@ -26,7 +26,7 @@ it('charges a succeeded generation exactly: provider cost + 25%, rounded up', fu
         ->and($generation->provider_cost_n)->toBe(366_225_000)
         ->and($generation->charge_n)->toBe(457_781_250)
         ->and($generation->completed_at?->toIso8601ZuluString())->toBe('2026-12-02T23:59:59Z')
-        ->and(LedgerEntry::query()->sole()->amount_n)->toBe(-457_781_250);
+        ->and(LedgerEntry::query()->sole()->only(['user_id', 'amount_n']))->toBe(['user_id' => $generation->user_id, 'amount_n' => -457_781_250]);
     Queue::assertPushed(CopyGenerationImage::class, fn (CopyGenerationImage $job) => $job->generationId === $generation->id);
 });
 

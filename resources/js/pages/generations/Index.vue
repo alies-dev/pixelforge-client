@@ -61,10 +61,31 @@ const statuses = new Map(
     props.generations.map((generation) => [generation.id, generation.status]),
 );
 
+/** "2 images ready." for every card that turned final in one update; failures say they cost nothing. */
+function outcomes(finished: Generation[]): string {
+    const ready = finished.filter((g) => g.status === 'succeeded').length;
+    const failed = finished.length - ready;
+
+    return [
+        ready === 1
+            ? 'Image ready.'
+            : ready > 1
+              ? `${ready} images ready.`
+              : '',
+        failed === 1
+            ? 'Generation failed. You were not charged.'
+            : failed > 1
+              ? `${failed} generations failed. You were not charged.`
+              : '',
+    ]
+        .filter(Boolean)
+        .join(' ');
+}
+
 watch(
     () => props.generations,
-    (generations) => {
-        const changed = generations.find((generation) => {
+    async (generations) => {
+        const finished = generations.filter((generation) => {
             const before = statuses.get(generation.id);
 
             return (
@@ -78,11 +99,11 @@ watch(
             statuses.set(generation.id, generation.status),
         );
 
-        if (changed) {
-            announcement.value =
-                changed.status === 'succeeded'
-                    ? 'Image ready.'
-                    : 'Generation failed. You were not charged.';
+        if (finished.length > 0) {
+            // Clear first, so the same words twice in a row are still a change the screen reader announces.
+            announcement.value = '';
+            await nextTick();
+            announcement.value = outcomes(finished);
         }
     },
 );

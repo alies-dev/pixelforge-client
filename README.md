@@ -5,9 +5,9 @@ A Laravel 13, Vue 3 and Inertia v3 app where signed-in users generate images thr
 each generation live, and pay exactly what Pixelforge charged plus 25%, never more than the maximum they were shown.
 Failed generations are free. Webhooks are verified and applied exactly once, whatever the delivery order.
 
-**Deployed app:** `https://<app>.laravel.cloud` (placeholder)
-**Demo account:** `demo@pixelforge.test` / `<demo password, sent with the submission>` (placeholder). It can generate
-images; its email, password and security settings are read-only.
+- **Deployed app:** https://pixelforge-client-production-cax8d2.laravel.cloud
+- **Demo account:** `demo@pixelforge.test` / `pixelforge-demo-2026`. It can generate images; its email, password and
+  security settings are read-only. Or register your own account (no email verification).
 
 ## Run it locally
 

@@ -189,19 +189,20 @@ and token counts and exact amounts sit in the tooltip. If pricing is unavailable
 Generate is also disabled until the price matches the current form.
 
 After a submit the form confirms "Queued · at most $0.09" and View scrolls to that generation. With unchanged settings,
-the submit button says "Already queued" and stays disabled. A separate "Use the same settings again" toggle makes another
+the submit button says "Already submitted" and stays disabled. A separate "Use the same settings again" toggle makes another
 paid image deliberate. On phones the price and Generate button are pinned to the bottom of the screen, and the new card
 scrolls into view. After too many submissions in a minute the button counts down from the server's `Retry-After` and
 re-enables itself.
 
 History cards align to the top of their row. An in-flight card shows its steps (waiting for a slot, generating, done),
 the elapsed time, and "Taking longer than usual. Still free if it fails." 45 seconds after it got a slot; screen readers
-hear only success or failure, and animations stop when the user prefers reduced motion. A succeeded card shows the image
-and actual charge ("capped at your quote" when the cap applied). A failed card shows the reason, a green "Not charged"
-chip, and the next step that can work: **Edit prompt** for a declined prompt, **Edit request** for rejected settings, the
-time until the daily limit resets, **Try again** after transient failures or a passed reset, or "Temporarily
-unavailable" for app setup failures. Edit and retry buttons fill the form and quote it fresh; nothing is created until
-the user presses Generate. An empty history offers three starter prompts that fill the form and show the price at once.
+hear only outcomes ("2 images ready."), and animations stop when the user prefers reduced motion. A succeeded card shows
+the image and actual charge ("capped at your quote" when the cap applied). A failed card shows the reason, a green
+"Not charged" chip, and the next step that can work: **Edit prompt** for a declined prompt, **Edit request** for
+rejected settings, the time until the daily limit resets, **Try again** after transient failures or a passed reset, or
+"Temporarily unavailable" for app setup failures. Edit and retry buttons fill the form and quote it fresh; nothing is
+created until the user presses Generate. An empty history offers three starter prompts that fill the form and show the
+price at once.
 
 ### Seams for what comes next
 

@@ -403,7 +403,7 @@ defineExpose({ prefill, start });
                 <template v-else>
                     {{
                         isRepeat && !allowRepeat
-                            ? 'Already queued'
+                            ? 'Already submitted'
                             : isRepeat
                               ? 'Generate another'
                               : 'Generate'

@@ -39,3 +39,17 @@ it('fails and shows the day when a cost differs', function () {
         ->expectsOutputToContain('DIFF')
         ->assertFailed();
 });
+
+it('asks Pixelforge before reading our records, so a success settling meanwhile is on both sides', function () {
+    $generation = Generation::factory()->processing()->create();
+    Http::fake(['*/usage*' => function () use ($generation) {
+        // Pixelforge billed the generation when it completed; our webhook lands while the usage answer is on its way.
+        $generation->forceFill(Generation::factory()->succeeded()->raw(['completed_at' => '2026-12-02 11:59:00']))->save();
+
+        return usageResponse('0.000000000', '0.366225000')();
+    }]);
+
+    $this->artisan('pixelforge:usage-check', ['--days' => 2])
+        ->expectsOutputToContain('Every day matches')
+        ->assertSuccessful();
+});

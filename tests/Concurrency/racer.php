@@ -6,9 +6,11 @@
  */
 
 use App\Generations\FillPixelforgeSlots;
+use App\Reports\UsageCheckBudget;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 require __DIR__.'/../../vendor/autoload.php';
 
@@ -29,6 +31,20 @@ if ($race === 'webhook') {
 
     $start();
     echo $kernel->handle($request)->getStatusCode();
+} elseif ($race === 'usage-budget') {
+    $app->make(ConsoleKernel::class)->bootstrap();
+    // Connect before the start instant, so the racers reach the shared counter together.
+    DB::connection()->getPdo();
+
+    $start();
+    echo $app->make(UsageCheckBudget::class)->reserve();
+} elseif ($race === 'usage-pause') {
+    $app->make(ConsoleKernel::class)->bootstrap();
+    DB::connection()->getPdo();
+
+    $start();
+    $app->make(UsageCheckBudget::class)->pauseFor(30);
+    echo 'returned';
 } else {
     $app->make(ConsoleKernel::class)->bootstrap();
 

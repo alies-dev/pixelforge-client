@@ -53,3 +53,12 @@ it('asks Pixelforge before reading our records, so a success settling meanwhile 
         ->expectsOutputToContain('Every day matches')
         ->assertSuccessful();
 });
+
+it('asks Pixelforge on every run, unlike the admin report', function () {
+    Http::fake(['*/usage*' => usageResponse('0.000000000', '0.000000000')]);
+
+    $this->artisan('pixelforge:usage-check', ['--days' => 2])->assertSuccessful();
+    $this->artisan('pixelforge:usage-check', ['--days' => 2])->assertSuccessful();
+
+    Http::assertSentCount(2);
+});

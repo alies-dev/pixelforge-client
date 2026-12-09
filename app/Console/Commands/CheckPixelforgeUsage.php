@@ -8,7 +8,10 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-/** Compares our exact provider cost per UTC completion day with what Pixelforge billed this key (GET /v1/usage). */
+/**
+ * Compares our exact provider cost per UTC completion day with what Pixelforge billed this key (GET /v1/usage).
+ * One deliberate, fresh request: it neither reuses the admin report's last answer nor counts toward its cap.
+ */
 #[Signature('pixelforge:usage-check {--days=7 : UTC days to compare, ending today}')]
 #[Description('Compare our recorded Pixelforge costs with GET /v1/usage, day by day')]
 final class CheckPixelforgeUsage extends Command

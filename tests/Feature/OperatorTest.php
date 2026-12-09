@@ -3,7 +3,43 @@
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Database\Eloquent\MassAssignmentException;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia;
+
+it('sends guests to the login page', function () {
+    $this->get(route('admin.report'))->assertRedirect(route('login'));
+});
+
+it('forbids the report and its comparison to everyone but operators, without asking Pixelforge', function (array $headers) {
+    Http::fake();
+
+    $this->actingAs(User::factory()->create())->get(route('admin.report'), $headers)->assertForbidden();
+
+    Http::assertNothingSent();
+})->with([
+    'the page' => [[]],
+    'the deferred comparison' => [['X-Inertia-Partial-Component' => 'admin/Report', 'X-Inertia-Partial-Data' => 'reconciliation']],
+]);
+
+it('opens the report for an operator', function () {
+    $this->actingAs(User::factory()->operator()->create())
+        ->followingRedirects()
+        ->get(route('admin.report'))
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('admin/Report'));
+});
+
+it('lets reviewers open the report with the demo account, whose settings stay read-only', function () {
+    (new DatabaseSeeder)->run();
+    $demo = User::query()->sole();
+
+    $this->actingAs($demo)->followingRedirects()->get(route('admin.report'))->assertOk();
+    $this->actingAs($demo)
+        ->from(route('profile.edit'))
+        ->patch(route('profile.update'), ['name' => 'Demo', 'email' => 'mine@example.com'])
+        ->assertInertiaFlash('toast.type', 'error');
+
+    expect($demo->fresh()?->email)->toBe('demo@pixelforge.test');
+});
 
 it('tells the page whether the user is an operator', function (bool $operator) {
     $user = $operator ? User::factory()->operator()->create() : User::factory()->create();

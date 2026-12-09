@@ -61,22 +61,21 @@ final readonly class PixelforgeClient
     }
 
     /**
-     * What Pixelforge billed this key per UTC completion day: date => exact USD string such as "0.110747500".
+     * What Pixelforge billed this key per UTC completion day, one entry per row of the answer and in its order, with
+     * the exact USD string such as "0.110747500". Rows are kept as sent, so a caller can notice a repeated day.
      *
-     * @return array<string, string>
+     * @return list<array{date: string, cost_usd: string}>
      *
      * @throws PixelforgeError|ConnectionException
      */
     public function usage(string $startDate, string $endDate): array
     {
         $json = $this->json($this->request()->get('usage', ['start_date' => $startDate, 'end_date' => $endDate]));
-        $costs = [];
 
-        foreach (Arr::array($json, 'data') as $day) {
-            $costs[Arr::string(Arr::wrap($day), 'date')] = Arr::string(Arr::wrap($day), 'cost_usd');
-        }
-
-        return $costs;
+        return array_values(array_map(fn (mixed $day): array => [
+            'date' => Arr::string(Arr::wrap($day), 'date'),
+            'cost_usd' => Arr::string(Arr::wrap($day), 'cost_usd'),
+        ], Arr::array($json, 'data')));
     }
 
     private function request(bool $authenticated = true): PendingRequest

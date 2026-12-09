@@ -4,10 +4,10 @@ A Laravel 13, Vue 3 and Inertia v3 app where signed-in users generate images thr
 [Pixelforge](https://pixelforge.promptedit.dev/docs) API. Users see a guaranteed price range before they submit, follow
 each generation live, and pay exactly what Pixelforge charged plus 25%, never more than the maximum they were shown.
 Failed generations are free. Webhooks are verified and applied exactly once, whatever the delivery order.
-Accounts start with $1.00.
+Accounts start with $1.00, and **Buy credits** adds demo credit without taking payment.
 
 - **Deployed app:** https://pixelforge-client-production-cax8d2.laravel.cloud
-- **Demo account:** `demo@pixelforge.test` / `pixelforge-demo-2026`. It can generate images and open the
+- **Demo account:** `demo@pixelforge.test` / `pixelforge-demo-2026`. It can generate images, buy credits and open the
   [admin report](#admin-report); its email, password and security settings are read-only. Or register your own account
   (no email verification).
 
@@ -54,7 +54,7 @@ Scheduler (every minute) ─ pixelforge:reconcile ─► GET /v1/generations/{id
                                                    retry image copies, fill free slots
                          └ credits:check ─► alert on negative available credit
 GenerationLifecycle (after commit) ─► GenerationStatusChanged, EstimateExceeded, CopyGenerationImage, FillPixelforgeSlots
-Browser ◄─ usePoll every 2.5 s (only the history prop, only while something is in flight, paused in background tabs)
+Browser ◄─ usePoll every 2.5 s (history and balance, only while something is in flight, paused in background tabs)
 Operator ─ GET /admin/report ─► SpendReport (one aggregate over generations); deferred: UsageReconciliation ─► GET /v1/usage
 ```
 
@@ -121,8 +121,12 @@ Postgres Read Committed snapshot so a concurrent success is counted as reserved 
 
 `credits:check` runs alongside the reconciler and alerts if any available balance is negative.
 
-The purchase endpoint offers $5, $10 and $25 demo packs, without payment. Retrying with the same purchase ID adds
+**Buy credits** offers $5, $10 and $25 demo packs, without payment. Retrying with the same purchase ID adds
 credit only once. With a real payment provider the ledger entry would be written by its verified payment webhook.
+Available rounds down to the cent, reserved rounds up, and both show exact amounts on focus or hover. If the
+maximum is unaffordable, Generate is disabled and the form shows what the image could cost and how much is available,
+with **Refresh balance** for credit added elsewhere, such as a top-up of the shared demo account. An idle tab also
+refreshes the balance and quote when it regains focus. Neither polls.
 
 Registration and the demo seeder grant $1.00 once. The migration appends an opening grant to make each existing
 account's ledger total exactly $1.00, without changing historical charges. Unfinished generations from before
@@ -428,4 +432,5 @@ What the fence relies on:
 | `app/Http/Controllers/AdminReportController`, `resources/js/pages/admin/Report.vue`          | The admin report page                                                        |
 | `app/Http/Middleware/{VerifyPixelforgeSignature,ProtectDemoAccount}`                         | Webhook signatures; read-only demo settings                                  |
 | `resources/js/pages/generations/Index.vue`, `resources/js/components/generations/*`          | The page, form, price panel and history cards                                |
+| `resources/js/components/credits/{BalanceBar,BuyCreditsDialog}.vue`                          | Available and reserved credit, and demo checkout                             |
 | `tests/Concurrency`                                                                          | Real parallel processes racing on one row and on the slots                   |

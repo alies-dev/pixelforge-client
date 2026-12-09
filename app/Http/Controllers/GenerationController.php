@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Credits\Credits;
 use App\Generations\CreateGeneration;
 use App\Http\Requests\StoreGenerationRequest;
 use App\Http\Resources\GenerationResource;
@@ -10,6 +11,7 @@ use App\Models\User;
 use App\Pixelforge\PixelforgeClient;
 use App\Pixelforge\PixelforgeError;
 use App\Pricing\Pricing;
+use Brick\Math\RoundingMode;
 use Illuminate\Container\Attributes\CurrentUser;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
@@ -24,18 +26,23 @@ final class GenerationController
 {
     private const int HISTORY_SIZE = 50;
 
-    public function index(Request $request, #[CurrentUser] User $user): Response
+    public function index(Request $request, Credits $credits, #[CurrentUser] User $user): Response
     {
         return Inertia::render('generations/Index', [
             'generations' => fn (): array => GenerationResource::collection(
                 $user->generations()->latest()->limit(self::HISTORY_SIZE)->get(),
             )->resolve($request),
             'historySize' => self::HISTORY_SIZE,
+            'balance' => fn (): array => $credits->balance($user)->toArray(),
+            'creditPacks' => fn (): array => array_map(fn (int $amount): array => [
+                'amount_n' => (string) $amount,
+                'label' => Pricing::usd($amount, RoundingMode::Unnecessary),
+            ], Credits::PACKS),
         ]);
     }
 
-    /** Quotes the request from cached Pixelforge pricing; no generation is created and Pixelforge is not called. */
-    public function estimate(StoreGenerationRequest $request, PixelforgeClient $pixelforge): JsonResponse
+    /** Quotes the request and checks affordability without reserving any credit. */
+    public function estimate(StoreGenerationRequest $request, PixelforgeClient $pixelforge, Credits $credits, #[CurrentUser] User $user): JsonResponse
     {
         $params = $request->generation();
 
@@ -47,8 +54,13 @@ final class GenerationController
             return response()->json(['message' => 'Pricing is unavailable right now. Try again in a moment.'], 503);
         }
 
+        $estimate = Pricing::estimate($prices, $params['prompt'], $params['quality'], $params['size'], count($params['reference_images']));
+        $balance = $credits->balance($user);
+
         return response()->json([
-            ...Pricing::estimate($prices, $params['prompt'], $params['quality'], $params['size'], count($params['reference_images']))->toArray(),
+            ...$estimate->toArray(),
+            'affordable' => $balance->covers($estimate->max),
+            'available' => $balance->availableUsd(),
             // What was priced, as validated (blank reference rows dropped): the page labels the lines with this, never
             // with options picked after the request left.
             'quoted_for' => [

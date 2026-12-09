@@ -21,7 +21,11 @@ import { estimate as estimateRoute, store } from '@/routes/generations';
 import { QUALITIES, SIZES } from '@/types/generation';
 import type { Estimate, GenerationParams } from '@/types/generation';
 
+const props = defineProps<{ availableExact: string }>();
+
 const emit = defineEmits<{
+    buy: [event: MouseEvent];
+    refreshBalance: [];
     submitStart: [];
     submitFinish: [];
     submitted: [id: string];
@@ -33,7 +37,8 @@ const MAX_REFERENCES = 4;
 // A literal "//" in a component prop breaks vue-tsc's generated code, so the URL lives here.
 const REFERENCE_PLACEHOLDER = 'https://example.com/style.png';
 
-const form = useForm<GenerationParams>({
+// The server can return a balance error, but balance is never part of the submitted data.
+const form = useForm<GenerationParams & { balance?: never }>({
     prompt: '',
     size: '1024x1024',
     quality: 'medium',
@@ -94,14 +99,29 @@ watch(throttledUntil, (until) => {
 const throttledFor = computed(() =>
     Math.max(0, Math.ceil((throttledUntil.value - now.value.getTime()) / 1000)),
 );
+const currentQuote = computed(() =>
+    estimateState.value === 'ready' && quotedFor.value === params.value
+        ? estimate.value
+        : null,
+);
 const canGenerate = computed(
     () =>
         throttledFor.value === 0 &&
-        estimateState.value === 'ready' &&
-        quotedFor.value === params.value &&
+        currentQuote.value?.affordable === true &&
         !form.processing &&
         (!isRepeat.value || allowRepeat.value),
 );
+const balanceMessage = computed(() => {
+    const quote = currentQuote.value;
+
+    if (quote?.affordable) {
+        return '';
+    }
+
+    return quote
+        ? `This image can cost up to ${quote.max} and you have ${quote.available} available.`
+        : (error('balance') ?? '');
+});
 
 function error(field: string): string | undefined {
     const errors: Record<string, string | undefined> = {
@@ -119,6 +139,14 @@ watch(params, () => {
     allowRepeat.value = false;
     invalidate();
 });
+
+watch(
+    () => props.availableExact,
+    () => {
+        form.clearErrors('balance');
+        invalidate();
+    },
+);
 
 onScopeDispose(() => throttleClock.pause());
 
@@ -165,7 +193,7 @@ function submit(): void {
             },
             preserveScroll: true,
             onError: (errors) => {
-                if ('quoted_max_n' in errors) {
+                if ('quoted_max_n' in errors || 'balance' in errors) {
                     void refreshNow();
                 }
             },
@@ -224,7 +252,7 @@ async function start(prompt: string): Promise<void> {
     await prefill({ ...form.data(), prompt });
 }
 
-defineExpose({ prefill, start });
+defineExpose({ prefill, start, refreshQuote: invalidate });
 </script>
 
 <template>
@@ -400,6 +428,9 @@ defineExpose({ prefill, start });
                 <template v-if="throttledFor > 0">
                     Try again in {{ throttledFor }} s
                 </template>
+                <template v-else-if="balanceMessage">
+                    Not enough credits
+                </template>
                 <template v-else>
                     {{
                         isRepeat && !allowRepeat
@@ -413,6 +444,31 @@ defineExpose({ prefill, start });
                     >
                 </template>
             </Button>
+            <p
+                v-if="balanceMessage"
+                role="status"
+                class="text-sm text-destructive"
+            >
+                {{ balanceMessage }}
+                <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    class="font-medium underline underline-offset-4"
+                    :disabled="form.processing"
+                    @click="emit('buy', $event)"
+                >
+                    Buy credits
+                </button>
+                ·
+                <button
+                    type="button"
+                    class="font-medium underline underline-offset-4"
+                    :disabled="form.processing"
+                    @click="emit('refreshBalance')"
+                >
+                    Refresh balance
+                </button>
+            </p>
             <Button
                 v-if="isRepeat"
                 type="button"

@@ -264,3 +264,31 @@ it('keeps money records when a user deletes their account', function () {
         ->and($generation->charge_n)->toBe(457_781_250)
         ->and(LedgerEntry::query()->sole()->user_id)->toBeNull();
 });
+
+it('quotes whether the exact maximum is affordable, not whether the rounded amount is', function (int $credit, bool $affordable) {
+    fakePricing();
+    $user = User::factory()->withCredits($credit)->create();
+
+    $this->actingAs($user)->postJson('/generations/estimate', workedExample())
+        ->assertOk()
+        ->assertJsonPath('available', '$0.46')
+        ->assertJsonPath('affordable', $affordable);
+})->with([[467_343_750, true], [467_343_749, false]]);
+
+it('includes the balance and packs and lets polling reload just the balance', function () {
+    $user = User::factory()->withCredits(Credits::WELCOME)->create();
+    Generation::factory()->for($user)->create();
+
+    $this->actingAs($user)->get('/generations')->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('balance.available', ['amount' => '$0.53', 'exact' => '$0.532656250'])
+        ->where('balance.reserved', ['amount' => '$0.47', 'exact' => '$0.467343750'])
+        ->where('creditPacks', [
+            ['amount_n' => '5000000000', 'label' => '$5.00'],
+            ['amount_n' => '10000000000', 'label' => '$10.00'],
+            ['amount_n' => '25000000000', 'label' => '$25.00'],
+        ])
+        ->reloadOnly('balance', fn (AssertableInertia $reload) => $reload
+            ->where('balance.available.exact', '$0.532656250')
+            ->missing('generations')
+            ->missing('creditPacks')));
+});

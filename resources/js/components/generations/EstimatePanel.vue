@@ -92,6 +92,10 @@ function tokens(line: Line): string {
                         and failed generations are free.
                     </span>
                 </p>
+                <p class="mt-1 text-muted-foreground">
+                    We reserve the maximum while it runs and return anything you
+                    don't spend.
+                </p>
             </div>
 
             <Collapsible v-slot="{ open }">

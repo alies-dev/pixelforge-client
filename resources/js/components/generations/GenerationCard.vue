@@ -270,7 +270,7 @@ const action = computed(() => {
                     <dt class="text-muted-foreground">
                         {{
                             inFlight
-                                ? 'Not charged yet'
+                                ? 'Reserved, not charged yet'
                                 : generation.status === 'failed'
                                   ? 'Price'
                                   : 'Charged'

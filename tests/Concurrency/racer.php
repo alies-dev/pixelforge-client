@@ -5,12 +5,16 @@
  * several PHP processes (several Postgres connections) hit the same rows at the same moment.
  */
 
+use App\Generations\CreateGeneration;
 use App\Generations\FillPixelforgeSlots;
+use App\Models\User;
 use App\Reports\UsageCheckBudget;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
 
 require __DIR__.'/../../vendor/autoload.php';
 
@@ -47,6 +51,30 @@ if ($race === 'webhook') {
     echo 'returned';
 } else {
     $app->make(ConsoleKernel::class)->bootstrap();
+
+    if ($race === 'submit') {
+        // Admission must choose Read Committed even when the connection default differs.
+        DB::statement('SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        Http::preventStrayRequests();
+        Http::fake(['*/pricing' => Http::response((string) file_get_contents(__DIR__.'/../Fixtures/pricing.json'))]);
+        $user = User::query()->findOrFail((int) getenv('RACE_USER'));
+        $create = $app->make(CreateGeneration::class);
+
+        $start();
+        try {
+            $create($user, [
+                'prompt' => str_repeat('a', 400),
+                'size' => '1536x1024',
+                'quality' => 'high',
+                'reference_images' => ['https://example.com/a.png', 'https://example.com/b.png'],
+            ], 467_343_750);
+            echo 'accepted';
+        } catch (ValidationException $exception) {
+            echo implode(',', array_keys($exception->errors()));
+        }
+
+        return;
+    }
 
     $start();
     echo $app->make(FillPixelforgeSlots::class)()->count();

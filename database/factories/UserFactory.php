@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\LedgerEntry;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -51,5 +52,15 @@ final class UserFactory extends Factory
     public function operator(): static
     {
         return $this->state(['is_operator' => true]);
+    }
+
+    /** A starting credit of $nanodollars (users from the factory have none, so tests that count ledger rows hold). */
+    public function withCredits(int $nanodollars): static
+    {
+        return $this->afterCreating(fn (User $user) => LedgerEntry::query()->create([
+            'user_id' => $user->id,
+            'type' => LedgerEntry::GRANT,
+            'amount_n' => $nanodollars,
+        ]));
     }
 }

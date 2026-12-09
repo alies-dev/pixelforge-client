@@ -4,6 +4,7 @@ A Laravel 13, Vue 3 and Inertia v3 app where signed-in users generate images thr
 [Pixelforge](https://pixelforge.promptedit.dev/docs) API. Users see a guaranteed price range before they submit, follow
 each generation live, and pay exactly what Pixelforge charged plus 25%, never more than the maximum they were shown.
 Failed generations are free. Webhooks are verified and applied exactly once, whatever the delivery order.
+Accounts start with $1.00.
 
 - **Deployed app:** https://pixelforge-client-production-cax8d2.laravel.cloud
 - **Demo account:** `demo@pixelforge.test` / `pixelforge-demo-2026`. It can generate images and open the
@@ -45,7 +46,7 @@ test runs with `Http::preventStrayRequests()`.
 
 ```
 Browser ─ POST /generations/estimate (debounced) ─► GenerationController@estimate ─► Pricing::estimate (cached GET /v1/pricing)
-Browser ─ POST /generations {params, quoted_max_n} ► CreateGeneration: re-quote, refuse a higher max, insert row (waiting)
+Browser ─ POST /generations {params, quoted_max_n} ► CreateGeneration: re-quote, check credits, reserve by inserting a waiting row
                                                     └► FillPixelforgeSlots: oldest waiting rows ─► submitting ─► SubmitGeneration job
 SubmitGeneration ─ POST /v1/generations (Idempotency-Key = our id) ─► GenerationLifecycle::apply / reject
 Pixelforge ─ POST /webhooks/pixelforge ─► VerifyPixelforgeSignature ─► PixelforgeWebhookController ─► GenerationLifecycle::apply
@@ -62,17 +63,19 @@ Operator ─ GET /admin/report ─► SpendReport (one aggregate over generation
 also the `Idempotency-Key` and `metadata.generation_id` sent to Pixelforge. It has to be globally unique because
 idempotency keys are scoped to the Pixelforge account (shared by the local and the deployed key) and never expire.
 
-`ledger_entries` is append-only (the model refuses updates and deletes). v1 writes one `charge` row per succeeded
-generation, in the same transaction as the status change.
+`ledger_entries` is append-only (the model refuses updates and deletes). `grant` and `purchase` add credits.
+A succeeded generation writes one `charge` in the same transaction as the status change.
 
 Postgres enforces the once only, cap and nullability constraints. Tests verify the pricing formula:
 
-| Constraint                                                      | Guarantees                                        |
-| --------------------------------------------------------------- | ------------------------------------------------- |
-| `UNIQUE (generation_id, type)` on `ledger_entries`              | a generation is charged at most once              |
-| `CHECK` on each money column, requiring a value only on success | failed generations carry neither cost nor charge  |
-| `CHECK (charge_n <= estimate_max_n)`                            | nobody pays more than the maximum they were shown |
-| `PRIMARY KEY` on `webhook_events.id` (the `evt_` id)            | an event is recorded once                         |
+| Constraint                                                      | Guarantees                                          |
+| --------------------------------------------------------------- | --------------------------------------------------- |
+| `UNIQUE (generation_id, type)` on `ledger_entries`              | a generation is charged at most once                |
+| `UNIQUE (purchase_id)` and a partial unique index on grants     | a purchase key and a welcome grant each credit once |
+| `CHECK` on ledger type, amount sign and ID presence             | charges debit; grants and purchases credit          |
+| `CHECK` on each money column, requiring a value only on success | failed generations carry neither cost nor charge    |
+| `CHECK (charge_n <= estimate_max_n)`                            | nobody pays more than the maximum they were shown   |
+| `PRIMARY KEY` on `webhook_events.id` (the `evt_` id)            | an event is recorded once                           |
 
 A third table, `webhook_events`, keeps every signed event once with its full payload, for audit and debugging.
 
@@ -104,6 +107,20 @@ display strings.
   `php artisan pixelforge:usage-check --days=7` compares our provider cost per UTC day with `GET /v1/usage` to the
   nanodollar, prints MATCH or DIFF for each day, and exits non-zero on a difference. The admin report shows the same
   comparison.
+
+### Credit balances
+
+**Available = ledger total − sum of maximum estimates for unfinished generations.** Waiting for a slot also reserves
+credit. A failure frees the whole maximum; a success spends its charge and frees the rest. No hold or release rows:
+the generation stops reserving at the same commit that records its final status and any charge.
+
+`CreateGeneration` fetches pricing before it locks the user's row, then checks the balance and saves the reservation
+in one transaction. Competing submits for that account wait their turn. `Credits::balance()` reads both sums in one
+Postgres Read Committed snapshot so a concurrent success is counted as reserved or charged, never neither.
+
+Registration and the demo seeder grant $1.00 once. The migration appends an opening grant to make each existing
+account's ledger total exactly $1.00, without changing historical charges. Unfinished generations from before
+deploy still reserve their full maximum from that credit.
 
 ### Status only moves forward
 
@@ -282,9 +299,6 @@ authentication, the report would be audit-logged, and the demo account would sta
 - **Admin report columns**: a column such as purchased credits is one property, one term in `SpendTotals::plus()` and
   one key in `toArray()`, a second aggregate folded into `SpendReport` with `plus()`, and one entry in `SPEND_COLUMNS`.
   The query over generations, the comparison, the controller and the gate stay as they are.
-- **Balances**: purchases insert `purchase (+n)` ledger rows; `CreateGeneration` locks the user, checks the balance
-  against `estimate_max_n` and inserts a `hold`; the lifecycle inserts a `release` on a final status. `UNIQUE
-  (generation_id, type)` already makes each of them once only. Existing rows need no migration.
 
 ## Decisions and trade-offs
 
@@ -294,10 +308,10 @@ authentication, the report would be audit-logged, and the demo account would sta
   write first, plus a delay. The slow part (image download) is queued.
 - **Ambiguity never becomes a free failure**: the flag is committed before the POST, so a crash after sending or a
   write failure after a `202` cannot turn accepted work into a local failure at the deadline. The trade-off is that
-  an unresolved submission can hold a slot until Pixelforge answers. Submissions are also limited to ten per minute
-  per user to protect the shared quota.
-- **Price guarantee**: the user pays at most the quote; we absorb overruns, which the documented token ranges make
-  impossible today. Keeping both `estimate_min_n` and `estimate_max_n` makes the maximum a ready balance hold.
+  an unresolved submission can hold a slot and keep its credit reserved until Pixelforge answers. Submissions are
+  also limited to ten per minute per user to protect the shared quota.
+- **Price guarantee**: the user pays at most the quote; we absorb overruns. The same maximum is the amount reserved
+  while the generation is in progress.
 - **Rounding**: up to the nanodollar, once, on the total. Rounding to cents would break the 25% markup on cheap images.
 - **Account deletion**: generations and ledger rows keep their money and lose the user (`nullOnDelete`), so the books
   and the usage match survive.
@@ -314,7 +328,8 @@ authentication, the report would be audit-logged, and the demo account would sta
 3. Environment variables: `FILESYSTEM_DISK` set to the bucket's disk, `QUEUE_CONNECTION=database`,
    `CACHE_STORE=database` (shared by web and worker: the submission lock and the scheduler locks live there),
    `MAIL_MAILER=log`, `PIXELFORGE_API_KEY` and `PIXELFORGE_WEBHOOK_SECRET` of a Pixelforge key used **only** by this
-   deployment, `DEMO_USER_PASSWORD`.
+   deployment, `DEMO_USER_PASSWORD`, and `APP_MAINTENANCE_DRIVER=cache` with `APP_MAINTENANCE_STORE=database` (one
+   maintenance flag for every instance and release, not a file on one server).
 4. App compute: enable the **Scheduler** and add a background process `php artisan queue:work --timeout=45`. The
    worker's PHP needs the `pcntl` extension, otherwise job timeouts are not enforced; the timeout must stay below the
    60 s submission lock lease (the job itself sets 30 s). Keep the smallest cluster always on during the review (a cold
@@ -331,19 +346,78 @@ authentication, the report would be audit-logged, and the demo account would sta
 8. `php artisan pixelforge:usage-check` should print MATCH for every day, and `/admin/report` should say every day
    matches to the nanodollar.
 
+### First deployment of balances
+
+The old release admits generations without checking credit, so balances go live behind a write fence: maintenance
+mode, kept in the database cache store so that every instance of every release sees the same flag. The flag only stops
+new requests. Work the old release already admitted was never checked against a balance, so it is drained to zero
+before the migration runs.
+
+0. Set `APP_MAINTENANCE_DRIVER=cache` and `APP_MAINTENANCE_STORE=database` and redeploy the **current** release first.
+   Otherwise the old release keeps its flag in a local file and goes on serving after step 1.
+1. From the Cloud console, run `php artisan down --retry=60`. Then wait a minute: a request that passed the check just
+   before the flag was set can still save a generation.
+2. Drain, still from the console and still down. Artisan commands run in maintenance mode; only the queue worker needs
+   `--force`. Repeat these about once a minute:
+
+    ```sh
+    php artisan queue:work database --stop-when-empty --force
+    php artisan pixelforge:reconcile
+    ```
+
+    The worker sends the submissions still on the queue. The reconciler hands free slots to waiting generations and
+    settles queued and processing ones by polling Pixelforge once they have had no update for 2 minutes, since webhooks
+    get a 503 while the app is down. Continue until this returns 0:
+
+    ```sql
+    SELECT count(*) FROM generations WHERE status NOT IN ('succeeded', 'failed');
+    ```
+
+    If it does not reach 0 within a few minutes, abort with `php artisan up` and try again later. Never migrate with
+    unfinished rows. A `[slow]` generation or Pixelforge being down can cause this, and so can a submission whose job
+    died, which the reconciler resends only 15 minutes after its last attempt.
+
+3. Merge, or deploy, the balances release. Its deploy command runs the migration, which opens every existing account.
+   Wait until the deployment is finished and the old release is retired.
+4. Run `php artisan credits:open`. It opens any account the migration missed and is safe to rerun: it skips accounts
+   that have a grant and appends $1.00 minus the account's historical charges, without changing recorded amounts.
+5. Verify that every account has an opening grant. This query should return no rows:
+
+    ```sql
+    SELECT id FROM users
+    WHERE NOT EXISTS (
+        SELECT 1 FROM ledger_entries WHERE user_id = users.id AND type = 'grant'
+    );
+    ```
+
+6. Run `php artisan up`.
+
+What the fence relies on:
+
+- Cloud's default health checks do not request app routes, so maintenance mode does not fail the deployment.
+- The background queue worker and the scheduler pause while the app is down, which is why the drain runs them by hand.
+- Pixelforge retries a webhook that gets a 503 after 10s, 30s, 2m, 10m and 15m, about 27 minutes in all. A retry
+  for a generation the drain already settled changes nothing: each event is applied once and status only moves forward.
+- With nothing unfinished at the migration, every existing account opens with exactly $1.00 available.
+- Admission also opens an account's grant itself, under the user lock and before reading the balance, when the grant is
+  missing. No generation is admitted on an account without one, so a late `credits:open` can never offset a charge for
+  work admitted under balances.
+
 ## Code map
 
-| Path                                                                                | Purpose                                                                       |
-| ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `app/Pricing/{Pricing,PriceList,Estimate}`                                          | All money math; typed `/v1/pricing`; the quoted range and its display strings |
-| `app/Pixelforge/{PixelforgeClient,PixelforgeGeneration,PixelforgeError}`            | The only HTTP boundary; the parsed generation object; error classification    |
-| `app/Generations/GenerationLifecycle`                                               | The only place a status changes: forward only, locked, charged once           |
-| `app/Generations/{CreateGeneration,FillPixelforgeSlots,FailureReason}`              | Quote and save; hand out the 3 slots; user copy for failures                  |
-| `app/Jobs/{SubmitGeneration,CopyGenerationImage}`                                   | POST with capped waiting; keep our own PNG                                    |
-| `app/Console/Commands/{ReconcileGenerations,CheckPixelforgeUsage,GrantOperator}`    | The every-minute fallback; the `/v1/usage` comparison; operator access        |
-| `app/Reports/{SpendReport,SpendTotals,UsageReconciliation,UsageCheckBudget}`        | The report aggregate, money cells, `/v1/usage` comparison and request budget  |
-| `app/Http/Controllers/{GenerationController,PixelforgeWebhookController}`           | The page, estimate, submit and image; the webhook                             |
-| `app/Http/Controllers/AdminReportController`, `resources/js/pages/admin/Report.vue` | The admin report page                                                         |
-| `app/Http/Middleware/{VerifyPixelforgeSignature,ProtectDemoAccount}`                | Webhook signatures; read-only demo settings                                   |
-| `resources/js/pages/generations/Index.vue`, `resources/js/components/generations/*` | The page, form, price panel and history cards                                 |
-| `tests/Concurrency`                                                                 | Real parallel processes racing on one row and on the slots                    |
+| Path                                                                                | Purpose                                                                      |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `app/Pricing/{Pricing,PriceList,Estimate}`                                          | Money formatting and pricing; typed `/v1/pricing`; the quoted range          |
+| `app/Credits/{Credits,Balance}`                                                     | Available and reserved credit; grants                                        |
+| `app/Pixelforge/{PixelforgeClient,PixelforgeGeneration,PixelforgeError}`            | The only HTTP boundary; the parsed generation object; error classification   |
+| `app/Generations/GenerationLifecycle`                                               | The only place a status changes: forward only, locked, charged once          |
+| `app/Generations/{CreateGeneration,FillPixelforgeSlots,FailureReason}`              | Quote and save; hand out the 3 slots; user copy for failures                 |
+| `app/Jobs/{SubmitGeneration,CopyGenerationImage}`                                   | POST with capped waiting; keep our own PNG                                   |
+| `app/Console/Commands/{ReconcileGenerations,CheckPixelforgeUsage,GrantOperator}`    | The every-minute fallback; the `/v1/usage` comparison; operator access       |
+| `app/Console/Commands/OpenCreditBalances`                                           | Catch up opening grants after the balances rollout                           |
+| `app/Reports/{SpendReport,SpendTotals,UsageReconciliation,UsageCheckBudget}`        | The report aggregate, money cells, `/v1/usage` comparison and request budget |
+| `app/Http/Controllers/{GenerationController,PixelforgeWebhookController}`           | The page, estimate, submit and image; the webhook                            |
+| `app/Http/Controllers/AdminReportController`, `resources/js/pages/admin/Report.vue` | The admin report page                                                        |
+| `app/Http/Middleware/{VerifyPixelforgeSignature,ProtectDemoAccount}`                | Webhook signatures; read-only demo settings                                  |
+| `resources/js/pages/generations/Index.vue`, `resources/js/components/generations/*` | The page, form, price panel and history cards                                |
+| `tests/Concurrency`                                                                 | Real parallel processes racing on one row and on the slots                   |

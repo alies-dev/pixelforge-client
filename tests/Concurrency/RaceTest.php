@@ -1,10 +1,13 @@
 <?php
 
+use App\Credits\Credits;
 use App\Enums\GenerationStatus;
 use App\Models\Generation;
 use App\Models\LedgerEntry;
+use App\Models\User;
 use App\Reports\UsageCheckBudget;
 use Illuminate\Process\Pool;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
 
@@ -13,19 +16,28 @@ const RACERS = 8;
 /**
  * Starts RACERS processes that act at the same instant and returns what each printed.
  *
- * @param  Closure(int): array<string, string>  $env  extra environment per racer
+ * @param  string|Closure(int): string  $race
+ * @param  Closure(int): array<string, string>|null  $env  extra environment per racer
  * @param  Closure(float): void  $meanwhile  runs in this process while the racers run, given their start instant
  * @return list<string>
  */
-function race(string $race, ?Closure $env = null, ?Closure $meanwhile = null): array
+function race(string|Closure $race, ?Closure $env = null, ?Closure $meanwhile = null, int $count = RACERS): array
 {
     $startAt = microtime(true) + 3;
 
-    $pool = Process::pool(function (Pool $pool) use ($race, $startAt, $env): void {
-        foreach (range(1, RACERS) as $racer) {
+    $pool = Process::pool(function (Pool $pool) use ($race, $startAt, $env, $count): void {
+        foreach (range(1, $count) as $racer) {
             $pool->path(base_path())
-                ->env(['QUEUE_CONNECTION' => 'null', 'LOG_CHANNEL' => 'null', ...($env === null ? [] : $env($racer))])
-                ->command([PHP_BINARY, 'tests/Concurrency/racer.php', $race, (string) $startAt]);
+                ->env([
+                    'APP_ENV' => 'testing',
+                    'DB_DATABASE' => Config::string('database.connections.pgsql.database'),
+                    'QUEUE_CONNECTION' => 'null',
+                    'CACHE_STORE' => 'array',
+                    'LOG_CHANNEL' => 'null',
+                    'PIXELFORGE_WEBHOOK_SECRET' => 'whsec_test',
+                    ...($env === null ? [] : $env($racer)),
+                ])
+                ->command([PHP_BINARY, 'tests/Concurrency/racer.php', is_string($race) ? $race : $race($racer), (string) $startAt]);
         }
     })->start();
 
@@ -128,4 +140,32 @@ it('keeps a provider cooldown for every worker', function () {
     $outputs = race('usage-budget');
 
     expect(array_map(intval(...), $outputs))->each->toBeGreaterThan(0)->toBeLessThanOrEqual(30);
+});
+
+it('admits only what the account can afford across simultaneous submits', function (int $slots, int $count) {
+    $user = User::factory()->withCredits($slots * 467_343_750)->create();
+
+    $outputs = race('submit', fn () => ['RACE_USER' => (string) $user->id], count: $count);
+
+    expect(array_count_values($outputs))->toEqual(['accepted' => $slots, 'balance' => $count - $slots])
+        ->and($user->generations()->count())->toBe($slots)
+        ->and(app(Credits::class)->balance($user)->available())->toBe(0);
+})->with([[1, 2], [2, RACERS]]);
+
+it('counts a simultaneous success as either reserved or charged, never neither', function () {
+    $user = User::factory()->withCredits(925_124_999)->create();
+    $generation = Generation::factory()->processing()->for($user)->create();
+    $body = webhookBody(pixelforgeObject($generation, 'succeeded'), 'generation.succeeded');
+
+    $outputs = race(
+        fn (int $racer) => $racer === 1 ? 'webhook' : 'submit',
+        fn () => ['RACE_USER' => (string) $user->id, 'RACE_BODY' => $body, 'RACE_SIGNATURE' => webhookSignature($body)],
+        count: 2,
+    );
+
+    // Neither snapshot can afford the submit, even after settlement frees the difference.
+    expect($outputs)->toBe(['204', 'balance'])
+        ->and($generation->refresh()->status)->toBe(GenerationStatus::Succeeded)
+        ->and($user->generations()->count())->toBe(1)
+        ->and(app(Credits::class)->balance($user)->available())->toBe(467_343_749);
 });

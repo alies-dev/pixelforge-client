@@ -1,5 +1,6 @@
 <?php
 
+use App\Credits\Credits;
 use App\Enums\GenerationStatus;
 use App\Events\GenerationStatusChanged;
 use App\Jobs\SubmitGeneration;
@@ -13,18 +14,6 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
-
-/** @return array<string, mixed> */
-function workedExample(array $overrides = []): array
-{
-    return [
-        'prompt' => str_repeat('a', 400),
-        'size' => '1536x1024',
-        'quality' => 'high',
-        'reference_images' => ['https://example.com/a.png', 'https://example.com/b.png'],
-        ...$overrides,
-    ];
-}
 
 beforeEach(function () {
     Queue::fake();
@@ -176,7 +165,7 @@ it('says pricing is unavailable instead of guessing', function (Closure $respons
 it('saves the generation with the quoted range and gives it a free slot', function () {
     fakePricing();
     Event::fake([GenerationStatusChanged::class]);
-    $user = User::factory()->create();
+    $user = User::factory()->withCredits(Credits::WELCOME)->create();
 
     $response = $this->actingAs($user)
         ->post('/generations', workedExample(['quoted_max_n' => '467343750']))
@@ -205,7 +194,7 @@ it('refuses to submit at a higher price than the user saw', function () {
 
 it('keeps the lower price when rates dropped after the quote', function () {
     fakePricing();
-    $user = User::factory()->create();
+    $user = User::factory()->withCredits(Credits::WELCOME)->create();
 
     $this->actingAs($user)->post('/generations', workedExample(['quoted_max_n' => '500000000']))->assertSessionHasNoErrors();
 
@@ -221,7 +210,7 @@ it('requires the quoted maximum to submit', function () {
 it('limits submissions to ten per minute per user, without limiting estimates', function () {
     $this->freezeTime();
     fakePricing();
-    $user = User::factory()->create();
+    $user = User::factory()->withCredits(6_000_000_000)->create();
     $payload = workedExample(['quoted_max_n' => '467343750']);
     $this->actingAs($user);
 
@@ -235,7 +224,7 @@ it('limits submissions to ten per minute per user, without limiting estimates', 
     expect($user->generations()->count())->toBe(10);
     $this->postJson('/generations/estimate', workedExample())->assertOk();
 
-    $this->actingAs(User::factory()->create())->post('/generations', $payload)->assertRedirect('/generations');
+    $this->actingAs(User::factory()->withCredits(Credits::WELCOME)->create())->post('/generations', $payload)->assertRedirect('/generations');
     $this->travel(41)->seconds();
     $this->actingAs($user)->post('/generations', $payload)->assertRedirect('/generations');
 });

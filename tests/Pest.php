@@ -1,9 +1,14 @@
 <?php
 
+use App\Generations\GenerationLifecycle;
+use App\Jobs\SubmitGeneration;
 use App\Models\Generation;
+use App\Models\User;
+use App\Pixelforge\PixelforgeClient;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -28,6 +33,31 @@ function pricingJson(): array
 function fakePricing(): void
 {
     Http::fake(['*/pricing' => Http::response(pricingJson())]);
+}
+
+/** @return array<string, mixed> */
+function workedExample(array $overrides = []): array
+{
+    return [
+        'prompt' => str_repeat('a', 400),
+        'size' => '1536x1024',
+        'quality' => 'high',
+        'reference_images' => ['https://example.com/a.png', 'https://example.com/b.png'],
+        ...$overrides,
+    ];
+}
+
+/** Submits the worked example as $user, then settles it through Pixelforge at its 457 781 250 n$ charge. */
+function admitAndSettle(User $user): void
+{
+    Queue::fake();
+    fakePricing();
+    test()->actingAs($user)->post('/generations', workedExample(['quoted_max_n' => '467343750']))->assertSessionHasNoErrors();
+    $generation = $user->generations()->latest('id')->firstOrFail();
+    Http::fake(['*/generations' => Http::response(pixelforgeObject($generation, 'queued'), 202)]);
+    (new SubmitGeneration($generation->id))->withFakeQueueInteractions()
+        ->handle(app(PixelforgeClient::class), app(GenerationLifecycle::class));
+    sendWebhook(pixelforgeObject($generation->refresh(), 'succeeded'), 'generation.succeeded')->assertNoContent();
 }
 
 /**

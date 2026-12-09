@@ -5,6 +5,7 @@
  * several PHP processes (several Postgres connections) hit the same rows at the same moment.
  */
 
+use App\Credits\Credits;
 use App\Generations\CreateGeneration;
 use App\Generations\FillPixelforgeSlots;
 use App\Models\User;
@@ -72,6 +73,16 @@ if ($race === 'webhook') {
         } catch (ValidationException $exception) {
             echo implode(',', array_keys($exception->errors()));
         }
+
+        return;
+    }
+
+    if ($race === 'purchase') {
+        $user = User::query()->findOrFail((int) getenv('RACE_USER'));
+
+        $start();
+        $app->make(Credits::class)->purchase($user, (string) getenv('RACE_PURCHASE'), 5_000_000_000);
+        echo 'purchased';
 
         return;
     }

@@ -20,7 +20,7 @@ docker compose up -d --wait          # Postgres 18 on port 54329 (databases pixe
 composer setup                       # install, .env, app key, migrations, npm install, build
 php artisan db:seed                  # the demo user (DEMO_USER_EMAIL / DEMO_USER_PASSWORD in .env)
 composer dev                         # web server, queue worker, Vite and logs
-php artisan schedule:work            # in another terminal: the every-minute reconciler
+php artisan schedule:work            # in another terminal: reconciliation and credit checks
 ```
 
 In `.env`, set the key of a Pixelforge API key **made for this environment** (one key per environment, so each
@@ -52,6 +52,7 @@ SubmitGeneration ─ POST /v1/generations (Idempotency-Key = our id) ─► Gene
 Pixelforge ─ POST /webhooks/pixelforge ─► VerifyPixelforgeSignature ─► PixelforgeWebhookController ─► GenerationLifecycle::apply
 Scheduler (every minute) ─ pixelforge:reconcile ─► GET /v1/generations/{id} for quiet generations, resend stuck submissions,
                                                    retry image copies, fill free slots
+                         └ credits:check ─► alert on negative available credit
 GenerationLifecycle (after commit) ─► GenerationStatusChanged, EstimateExceeded, CopyGenerationImage, FillPixelforgeSlots
 Browser ◄─ usePoll every 2.5 s (only the history prop, only while something is in flight, paused in background tabs)
 Operator ─ GET /admin/report ─► SpendReport (one aggregate over generations); deferred: UsageReconciliation ─► GET /v1/usage
@@ -117,6 +118,11 @@ the generation stops reserving at the same commit that records its final status 
 `CreateGeneration` fetches pricing before it locks the user's row, then checks the balance and saves the reservation
 in one transaction. Competing submits for that account wait their turn. `Credits::balance()` reads both sums in one
 Postgres Read Committed snapshot so a concurrent success is counted as reserved or charged, never neither.
+
+`credits:check` runs alongside the reconciler and alerts if any available balance is negative.
+
+The purchase endpoint offers $5, $10 and $25 demo packs, without payment. Retrying with the same purchase ID adds
+credit only once. With a real payment provider the ledger entry would be written by its verified payment webhook.
 
 Registration and the demo seeder grant $1.00 once. The migration appends an opening grant to make each existing
 account's ledger total exactly $1.00, without changing historical charges. Unfinished generations from before
@@ -405,19 +411,21 @@ What the fence relies on:
 
 ## Code map
 
-| Path                                                                                | Purpose                                                                      |
-| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `app/Pricing/{Pricing,PriceList,Estimate}`                                          | Money formatting and pricing; typed `/v1/pricing`; the quoted range          |
-| `app/Credits/{Credits,Balance}`                                                     | Available and reserved credit; grants                                        |
-| `app/Pixelforge/{PixelforgeClient,PixelforgeGeneration,PixelforgeError}`            | The only HTTP boundary; the parsed generation object; error classification   |
-| `app/Generations/GenerationLifecycle`                                               | The only place a status changes: forward only, locked, charged once          |
-| `app/Generations/{CreateGeneration,FillPixelforgeSlots,FailureReason}`              | Quote and save; hand out the 3 slots; user copy for failures                 |
-| `app/Jobs/{SubmitGeneration,CopyGenerationImage}`                                   | POST with capped waiting; keep our own PNG                                   |
-| `app/Console/Commands/{ReconcileGenerations,CheckPixelforgeUsage,GrantOperator}`    | The every-minute fallback; the `/v1/usage` comparison; operator access       |
-| `app/Console/Commands/OpenCreditBalances`                                           | Catch up opening grants after the balances rollout                           |
-| `app/Reports/{SpendReport,SpendTotals,UsageReconciliation,UsageCheckBudget}`        | The report aggregate, money cells, `/v1/usage` comparison and request budget |
-| `app/Http/Controllers/{GenerationController,PixelforgeWebhookController}`           | The page, estimate, submit and image; the webhook                            |
-| `app/Http/Controllers/AdminReportController`, `resources/js/pages/admin/Report.vue` | The admin report page                                                        |
-| `app/Http/Middleware/{VerifyPixelforgeSignature,ProtectDemoAccount}`                | Webhook signatures; read-only demo settings                                  |
-| `resources/js/pages/generations/Index.vue`, `resources/js/components/generations/*` | The page, form, price panel and history cards                                |
-| `tests/Concurrency`                                                                 | Real parallel processes racing on one row and on the slots                   |
+| Path                                                                                         | Purpose                                                                      |
+| -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `app/Pricing/{Pricing,PriceList,Estimate}`                                                   | Money formatting and pricing; typed `/v1/pricing`; the quoted range          |
+| `app/Credits/{Credits,Balance}`                                                              | Available and reserved credit; grants and demo purchases                     |
+| `app/Pixelforge/{PixelforgeClient,PixelforgeGeneration,PixelforgeError}`                     | The only HTTP boundary; the parsed generation object; error classification   |
+| `app/Generations/GenerationLifecycle`                                                        | The only place a status changes: forward only, locked, charged once          |
+| `app/Generations/{CreateGeneration,FillPixelforgeSlots,FailureReason}`                       | Quote and save; hand out the 3 slots; user copy for failures                 |
+| `app/Jobs/{SubmitGeneration,CopyGenerationImage}`                                            | POST with capped waiting; keep our own PNG                                   |
+| `app/Console/Commands/{ReconcileGenerations,CheckPixelforgeUsage,GrantOperator}`             | The every-minute fallback; the `/v1/usage` comparison; operator access       |
+| `app/Console/Commands/OpenCreditBalances`                                                    | Catch up opening grants after the balances rollout                           |
+| `app/Console/Commands/CheckCreditBalances`                                                   | Alert on negative available credit                                           |
+| `app/Reports/{SpendReport,SpendTotals,UsageReconciliation,UsageCheckBudget}`                 | The report aggregate, money cells, `/v1/usage` comparison and request budget |
+| `app/Http/Controllers/{GenerationController,PixelforgeWebhookController}`                    | The page, estimate, submit and image; the webhook                            |
+| `app/Http/Controllers/PurchaseCreditsController`, `app/Http/Requests/PurchaseCreditsRequest` | Demo pack purchase and validation                                            |
+| `app/Http/Controllers/AdminReportController`, `resources/js/pages/admin/Report.vue`          | The admin report page                                                        |
+| `app/Http/Middleware/{VerifyPixelforgeSignature,ProtectDemoAccount}`                         | Webhook signatures; read-only demo settings                                  |
+| `resources/js/pages/generations/Index.vue`, `resources/js/components/generations/*`          | The page, form, price panel and history cards                                |
+| `tests/Concurrency`                                                                          | Real parallel processes racing on one row and on the slots                   |

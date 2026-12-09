@@ -10,6 +10,7 @@ use Illuminate\Process\Pool;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Str;
 
 const RACERS = 8;
 
@@ -168,4 +169,15 @@ it('counts a simultaneous success as either reserved or charged, never neither',
         ->and($generation->refresh()->status)->toBe(GenerationStatus::Succeeded)
         ->and($user->generations()->count())->toBe(1)
         ->and(app(Credits::class)->balance($user)->available())->toBe(467_343_749);
+});
+
+it('adds one credit for simultaneous replays of a purchase', function () {
+    $user = User::factory()->create();
+    $id = (string) Str::uuid();
+
+    $outputs = race('purchase', fn () => ['RACE_USER' => (string) $user->id, 'RACE_PURCHASE' => $id]);
+
+    expect($outputs)->each->toBe('purchased')
+        ->and(LedgerEntry::query()->sole()->purchase_id)->toBe($id)
+        ->and(app(Credits::class)->balance($user)->available())->toBe(5_000_000_000);
 });

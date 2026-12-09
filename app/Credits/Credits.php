@@ -5,6 +5,7 @@ namespace App\Credits;
 use App\Models\LedgerEntry;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Users' credit: the only place a balance is computed and the only writer of grant and purchase rows. A reservation is
@@ -14,6 +15,8 @@ final readonly class Credits
 {
     /** What every account starts with: $1.00. */
     public const int WELCOME = 1_000_000_000;
+
+    public const array PACKS = [5_000_000_000, 10_000_000_000, 25_000_000_000];
 
     // Keep in sync with GenerationStatus::isFinal() and the partial index.
     private const string UNFINISHED = "status NOT IN ('succeeded', 'failed')";
@@ -38,6 +41,26 @@ final readonly class Credits
             SQL, [$user->id, $user->id], useReadPdo: false);
 
         return new Balance($row->credits, $row->reserved);
+    }
+
+    /** @return list<object{user_id: int, available_n: int}> */
+    public function negativeAccounts(): array
+    {
+        $unfinished = self::UNFINISHED;
+        /** @var list<object{user_id: int, available_n: int}> $accounts */
+        $accounts = DB::select(<<<SQL
+            SELECT user_id, SUM(delta_n)::bigint AS available_n
+            FROM (
+                SELECT user_id, amount_n AS delta_n FROM ledger_entries
+                UNION ALL
+                SELECT user_id, -estimate_max_n FROM generations WHERE {$unfinished}
+            ) AS movements
+            WHERE user_id IS NOT NULL
+            GROUP BY user_id
+            HAVING SUM(delta_n) < 0
+            SQL, useReadPdo: false);
+
+        return $accounts;
     }
 
     /** The starting credit, once per account: calling it again (a re-run seeder) adds nothing. */
@@ -72,5 +95,23 @@ final readonly class Credits
             GROUP BY users.id
             ON CONFLICT (user_id) WHERE type = 'grant' DO NOTHING
             SQL, $user === null ? [] : [$user->id]);
+    }
+
+    /** @throws ValidationException */
+    public function purchase(User $user, string $purchaseId, int $amount): void
+    {
+        LedgerEntry::query()->insertOrIgnore([
+            'user_id' => $user->id,
+            'type' => LedgerEntry::PURCHASE,
+            'amount_n' => $amount,
+            'purchase_id' => $purchaseId,
+        ]);
+
+        // ON CONFLICT waits for a concurrent insert with this key. This statement then sees the winner.
+        $entry = LedgerEntry::query()->useWritePdo()->where('purchase_id', $purchaseId)->sole();
+
+        if ($entry->user_id !== $user->id || $entry->amount_n !== $amount) {
+            throw ValidationException::withMessages(['purchase_id' => 'This purchase ID was already used with other details. Try again.']);
+        }
     }
 }

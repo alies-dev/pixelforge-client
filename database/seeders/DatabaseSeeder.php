@@ -14,7 +14,8 @@ final class DatabaseSeeder extends Seeder
 
     /**
      * Seeds only the demo user: its generations are created through the app, so they are real Pixelforge
-     * generations and our costs still match GET /v1/usage.
+     * generations and our costs still match GET /v1/usage. It is also the operator reviewers open the admin
+     * report with; is_operator is not fillable, so it is set on its own.
      */
     public function run(): void
     {
@@ -24,9 +25,12 @@ final class DatabaseSeeder extends Seeder
             throw new RuntimeException('Set DEMO_USER_PASSWORD before seeding the demo user.');
         }
 
-        User::query()->updateOrCreate(
+        $demo = User::query()->updateOrCreate(
             ['email' => Config::string('app.demo_user.email')],
             ['name' => 'Demo reviewer', 'password' => $password],
         );
+
+        $demo->is_operator = true;
+        $demo->save();
     }
 }

@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Analytics\AnalyticsSink;
 use App\Analytics\LogAnalyticsSink;
+use App\Models\User;
 use App\Pixelforge\PixelforgeClient;
 use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -12,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -39,6 +41,8 @@ final class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
 
         RateLimiter::for('generations.store', fn (Request $request) => Limit::perMinute(10)->by($request->user()?->id));
+
+        Gate::define('view-admin-report', fn (User $user): bool => $user->is_operator);
     }
 
     /**

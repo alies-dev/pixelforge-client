@@ -266,6 +266,7 @@ it('anchors the default range, the last 30 UTC days, in the URL', function () {
     expect(adminReport()['range'])->toBe([
         'from' => '2026-11-08',
         'to' => '2026-12-07',
+        'max_days' => 92,
         'presets' => [
             ['label' => 'Last 7 days', 'from' => '2026-12-01', 'to' => '2026-12-07'],
             ['label' => 'Last 30 days', 'from' => '2026-11-08', 'to' => '2026-12-07'],

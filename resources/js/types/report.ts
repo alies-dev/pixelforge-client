@@ -13,11 +13,24 @@ export type SpendTotals = {
     loss: boolean;
 };
 
-/** The money columns of every report table, in order. */
+/** The money columns of every report table, in order, with the plain-words meaning the totals show under each. */
 export const SPEND_COLUMNS = [
-    { key: 'charged', label: 'Charged' },
-    { key: 'provider_cost', label: 'Provider cost' },
-    { key: 'profit', label: 'Profit' },
+    {
+        key: 'charged',
+        label: 'Charged',
+        description: 'What users paid for their images, markup included.',
+    },
+    {
+        key: 'provider_cost',
+        label: 'Provider cost',
+        description:
+            "The provider cost we recorded for them, from Pixelforge's token counts and rates.",
+    },
+    {
+        key: 'profit',
+        label: 'Profit',
+        description: 'Charged minus recorded provider cost.',
+    },
 ] as const;
 
 /** Null for the one row that merges every deleted account. */
@@ -44,6 +57,8 @@ export type Report = {
 export type ReportRange = {
     from: string;
     to: string;
+    /** The longest range one GET /v1/usage request covers, so the longest the page accepts. */
+    max_days: number;
     presets: { label: string; from: string; to: string }[];
 };
 

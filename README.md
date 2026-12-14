@@ -211,8 +211,8 @@ price at once.
 
 ### Admin report
 
-`/admin/report` is for operators. For each UTC day and each user it shows what users were charged, what Pixelforge
-charged us, and the profit, with day totals, per-user totals and a grand total. Opening it without dates redirects to
+`/admin/report` is for operators. For each UTC day and each user it shows what users were charged, the recorded
+provider cost, and the profit, with day totals, per-user totals and a grand total. Opening it without dates redirects to
 the last 30 days with both dates in the URL, so every later check covers the days on screen, even after midnight UTC.
 Presets cover 7, 30 and 92 days.
 
@@ -226,14 +226,17 @@ Presets cover 7, 30 and 92 days.
   by name and `#id`, never by email. Deleted accounts keep their money (`user_id` becomes null) and appear as one
   "Deleted users" row per day, so every total still adds up.
 - **Checked against Pixelforge**: the comparison with `GET /v1/usage` loads in a second request (an Inertia deferred
-  prop), so a slow or failing Pixelforge never holds back our numbers; then it says "unchecked". That request, and
+  prop), so a slow or failing Pixelforge never holds back our numbers. While a slow check is pending the page says it
+  is asking Pixelforge, then shows the verdict; a check that fails or is refused says "Not checked". That request, and
   every "Check again", also re-sends the report it compared, so the verdict always describes the numbers next to it
   ("our records as of …"). A new visit to the report cancels checks still loading, disables "Check again" until it
   finishes, and cancels any check left just before its own response is applied, so a late answer cannot bring an
-  older table back. It lists each day with usage in exact nine-decimal amounts, the verdict, and how many generations
-  are still in flight: Pixelforge bills a generation when it completes, shortly before we record it, so a difference
-  on the newest day can be temporary. A day only Pixelforge billed is listed with our side at zero. An answer without
-  exactly one row for every requested day (a day left out or listed twice) is shown as unchecked, not as a match.
+  older table back. It lists each day with usage in exact nine-decimal amounts and the verdict. When a day differs and
+  generations are in flight, it also shows how many: a count across all dates of submitting, queued and processing
+  generations, not proof of the cause. Pixelforge can bill a successful generation before it shows up in our records,
+  so a difference on a recent day can be temporary. A day only Pixelforge billed is listed with our side at zero.
+  An answer without exactly one row for every requested day (a day left out or listed twice) is shown as unchecked,
+  not as a match.
 - **Request budget**: every usage request counts toward the 60 per minute that submissions and the reconciler share.
   The page reuses Pixelforge's last answer for up to 60 seconds, but only for the same range while our numbers for it
   are unchanged, so a reused answer can delay a verdict but never invent a difference. `UsageCheckBudget` admits at

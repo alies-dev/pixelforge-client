@@ -36,6 +36,7 @@ final class AdminReportController
             'range' => [
                 'from' => $from->toDateString(),
                 'to' => $to->toDateString(),
+                'max_days' => AdminReportRequest::MAX_DAYS,
                 'presets' => AdminReportRequest::presets(),
             ],
             'report' => Inertia::always(fn (): array => [

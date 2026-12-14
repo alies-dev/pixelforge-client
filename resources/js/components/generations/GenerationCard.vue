@@ -270,7 +270,7 @@ const action = computed(() => {
                     <dt class="text-muted-foreground">
                         {{
                             inFlight
-                                ? 'Reserved, not charged yet'
+                                ? 'Reserved'
                                 : generation.status === 'failed'
                                   ? 'Price'
                                   : 'Charged'
@@ -278,11 +278,13 @@ const action = computed(() => {
                     </dt>
                     <dd v-if="generation.charge" class="font-medium">
                         <PriceWithExact :price="generation.charge" />
-                        <span
-                            v-if="generation.charge.capped"
-                            class="block font-normal text-muted-foreground"
-                            >Capped at your quote</span
-                        >
+                        <span class="block font-normal text-muted-foreground">
+                            {{
+                                generation.charge.capped
+                                    ? `Capped at your ${generation.estimate.max} max`
+                                    : `Within your ${generation.estimate.max} max`
+                            }}
+                        </span>
                     </dd>
                     <dd v-else-if="generation.status === 'failed'">
                         <Badge
@@ -291,8 +293,16 @@ const action = computed(() => {
                             <Check /> Not charged
                         </Badge>
                     </dd>
-                    <dd v-else class="text-muted-foreground">
-                        At most {{ generation.estimate.max }}
+                    <dd v-else class="font-medium">
+                        <PriceWithExact
+                            :price="{
+                                amount: generation.estimate.max,
+                                exact: generation.estimate.max_exact,
+                            }"
+                        />
+                        <span class="block font-normal text-muted-foreground">
+                            Not charged yet
+                        </span>
                     </dd>
                 </div>
             </dl>

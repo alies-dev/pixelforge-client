@@ -265,21 +265,34 @@ it('keeps money records when a user deletes their account', function () {
         ->and(LedgerEntry::query()->sole()->user_id)->toBeNull();
 });
 
-it('quotes whether the exact maximum is affordable, not whether the rounded amount is', function (int $credit, bool $affordable) {
+it('quotes whether the exact maximum is affordable and how much more it needs', function (int $credit, string $available, ?array $needed, bool $inFlight = false) {
     fakePricing();
     $user = User::factory()->withCredits($credit)->create();
+    if ($inFlight) {
+        Generation::factory()->for($user)->create();
+    }
 
     $this->actingAs($user)->postJson('/generations/estimate', workedExample())
         ->assertOk()
-        ->assertJsonPath('available', '$0.46')
-        ->assertJsonPath('affordable', $affordable);
-})->with([[467_343_750, true], [467_343_749, false]]);
+        ->assertJsonPath('max', '$0.47')
+        ->assertJsonPath('available.amount', $available)
+        ->assertJsonPath('affordable', $needed === null)
+        ->assertJsonPath('needed', $needed);
+})->with([
+    'exactly enough' => [467_343_750, '$0.46', null],
+    'one nanodollar short' => [467_343_749, '$0.46', ['amount' => '$0.01', 'exact' => '$0.000000001']],
+    // Shown amounts add up ($0.47 − $0.45), so the cents can exceed the exact shortfall rounded up on its own.
+    'cents that add up on screen' => [459_900_000, '$0.45', ['amount' => '$0.02', 'exact' => '$0.007443750']],
+    'sub-cent available' => [1, '< $0.01', ['amount' => '$0.47', 'exact' => '$0.467343749']],
+    'legacy reservation exceeds credit' => [467_343_749, '−$0.01', ['amount' => '$0.48', 'exact' => '$0.467343751'], true],
+]);
 
 it('includes the balance and packs and lets polling reload just the balance', function () {
     $user = User::factory()->withCredits(Credits::WELCOME)->create();
     Generation::factory()->for($user)->create();
 
     $this->actingAs($user)->get('/generations')->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('balance.credit', ['amount' => '$1.00', 'exact' => '$1.000000000'])
         ->where('balance.available', ['amount' => '$0.53', 'exact' => '$0.532656250'])
         ->where('balance.reserved', ['amount' => '$0.47', 'exact' => '$0.467343750'])
         ->where('creditPacks', [

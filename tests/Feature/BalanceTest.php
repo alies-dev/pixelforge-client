@@ -55,6 +55,7 @@ it('calculates the balance only from the account’s own rows', function () {
         ->and($balance->credits)->toBe(0)
         ->and($balance->reserved)->toBe(0)
         ->and($balance->toArray())->toBe([
+            'credit' => ['amount' => '$0.00', 'exact' => '$0.000000000'],
             'available' => ['amount' => '$0.00', 'exact' => '$0.000000000'],
             'reserved' => null,
         ]);

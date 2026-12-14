@@ -60,7 +60,8 @@ final class GenerationController
         return response()->json([
             ...$estimate->toArray(),
             'affordable' => $balance->covers($estimate->max),
-            'available' => $balance->availableUsd(),
+            'available' => $balance->toArray()['available'],
+            'needed' => $balance->shortfall($estimate->max),
             // What was priced, as validated (blank reference rows dropped): the page labels the lines with this, never
             // with options picked after the request left.
             'quoted_for' => [

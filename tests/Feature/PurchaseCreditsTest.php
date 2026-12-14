@@ -9,22 +9,20 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
-it('credits each fixed pack only once when a purchase is replayed', function (int $amount, string $display) {
+it('credits each fixed pack only once when a purchase is replayed', function (int $amount) {
     $user = User::factory()->create();
     $id = (string) Str::uuid();
     $payload = ['amount_n' => (string) $amount, 'purchase_id' => $id];
 
     $this->actingAs($user);
     for ($i = 0; $i < 2; $i++) {
-        $this->post(route('credits.purchase'), $payload)
-            ->assertRedirect('/generations')
-            ->assertInertiaFlash('toast', ['type' => 'success', 'message' => "Added {$display} to your balance."]);
+        $this->post(route('credits.purchase'), $payload)->assertRedirect('/generations');
     }
 
     expect(LedgerEntry::query()->sole()->only(['type', 'amount_n', 'purchase_id', 'user_id']))
         ->toBe(['type' => 'purchase', 'amount_n' => $amount, 'purchase_id' => $id, 'user_id' => $user->id])
         ->and(app(Credits::class)->balance($user)->available())->toBe($amount);
-})->with([[5_000_000_000, '$5.00'], [10_000_000_000, '$10.00'], [25_000_000_000, '$25.00']]);
+})->with([5_000_000_000, 10_000_000_000, 25_000_000_000]);
 
 it('preserves a purchase made by an account that missed its opening grant', function () {
     $user = User::factory()->create();
@@ -129,6 +127,7 @@ it('uses integer arithmetic for mixed credits, charges, and reservations', funct
         ->and($balance->reserved)->toBe(467_343_750)
         ->and($balance->available())->toBe(5_074_875_000)
         ->and($balance->toArray())->toBe([
+            'credit' => ['amount' => '$5.54', 'exact' => '$5.542218750'],
             'available' => ['amount' => '$5.07', 'exact' => '$5.074875000'],
             'reserved' => ['amount' => '$0.47', 'exact' => '$0.467343750'],
         ]);

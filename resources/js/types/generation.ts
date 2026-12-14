@@ -1,3 +1,5 @@
+import type { Money } from '@/types/credits';
+
 export type GenerationStatus =
     | 'waiting'
     | 'submitting'
@@ -28,7 +30,9 @@ export type Estimate = PriceRange & {
     /** The maximum in nanodollars, echoed back on submit so the server can detect a price change. */
     max_n: string;
     affordable: boolean;
-    available: string;
+    available: Money;
+    /** How much more credit the maximum needs; null when it is affordable. */
+    needed: Money | null;
     /** Only token types that cost something; each rounded outward like the headline. */
     lines: {
         type: TokenType;

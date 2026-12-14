@@ -43,6 +43,8 @@ const scrollBehavior = computed<ScrollBehavior>(() =>
 
 const saving = ref(false);
 const buyingCredits = ref(false);
+/** A Refresh balance read, or the read it joined, is in flight. */
+const refreshing = ref(false);
 let buyTrigger: HTMLElement | null = null;
 const shouldPoll = computed(
     () =>
@@ -62,18 +64,26 @@ let balanceRead: BalanceRead | undefined;
 function readBalance(refreshQuote: boolean): ReloadOptions {
     const read: BalanceRead = { refreshQuote };
     balanceRead = read;
+    // Both run once the new props are on the page. A poll keeps the page's validation errors, which routes its
+    // response through onError, so a Refresh balance that joined it must re-quote from there too.
+    const requote = (): void => {
+        if (read.refreshQuote) {
+            form.value?.recheck();
+        }
+    };
 
     return {
         only: ['generations', 'balance'],
         onCancelToken: (token) => (read.cancel = token.cancel),
-        onSuccess: () => {
-            if (read.refreshQuote) {
-                form.value?.refreshQuote();
-            }
-        },
+        onSuccess: requote,
+        onError: requote,
         onFinish: () => {
             if (balanceRead === read) {
                 balanceRead = undefined;
+            }
+
+            if (read.refreshQuote) {
+                refreshing.value = false;
             }
 
             resumePoll();
@@ -103,6 +113,8 @@ function refreshBalance(): void {
     if (saving.value) {
         return;
     }
+
+    refreshing.value = true;
 
     if (balanceRead !== undefined) {
         balanceRead.refreshQuote = true;
@@ -192,10 +204,12 @@ function openCheckout(event: MouseEvent): void {
 
 function restoreBuyFocus(event: Event): void {
     event.preventDefault();
-    // The pinned Buy credits action can disappear after a successful purchase refreshes the quote.
+    // The Buy credits action under the form disappears once the new balance covers the quote: Generate is next.
     const target = buyTrigger?.isConnected
         ? buyTrigger
-        : formSection.value?.querySelector<HTMLElement>('#buy-credits');
+        : (formSection.value?.querySelector<HTMLElement>(
+              'button[type="submit"]:not(:disabled)',
+          ) ?? formSection.value?.querySelector<HTMLElement>('#buy-credits'));
     target?.focus();
     buyTrigger = null;
 }
@@ -270,6 +284,8 @@ function prefill(
                 <GenerationForm
                     ref="form"
                     :available-exact="balance.available.exact"
+                    :reserved="balance.reserved"
+                    :refreshing="refreshing"
                     @buy="openCheckout"
                     @refresh-balance="refreshBalance"
                     @submit-start="pauseForWrite"
@@ -338,6 +354,7 @@ function prefill(
         <BuyCreditsDialog
             v-model:open="buyingCredits"
             :packs="creditPacks"
+            :balance="balance"
             @purchase-start="pauseForWrite"
             @purchase-finish="saving = false"
             @restore-focus="restoreBuyFocus"

@@ -121,12 +121,17 @@ Postgres Read Committed snapshot so a concurrent success is counted as reserved 
 
 `credits:check` runs alongside the reconciler and alerts if any available balance is negative.
 
-**Buy credits** offers $5, $10 and $25 demo packs, without payment. Retrying with the same purchase ID adds
-credit only once. With a real payment provider the ledger entry would be written by its verified payment webhook.
-Available rounds down to the cent, reserved rounds up, and both show exact amounts on focus or hover. If the
-maximum is unaffordable, Generate is disabled and the form shows what the image could cost and how much is available,
-with **Refresh balance** for credit added elsewhere, such as a top-up of the shared demo account. An idle tab also
-refreshes the balance and quote when it regains focus. Neither polls.
+**Buy credits** opens a demo checkout with $5, $10 and $25 packs and no payment. It confirms the pack it added and
+the new available balance. Retrying with the same purchase ID adds credit only once. With a real payment provider
+the ledger entry would be written by its verified payment webhook.
+
+Available rounds down to the cent, reserved rounds up, and both show exact amounts on focus or hover. **How your
+balance works** under the balance explains the model and shows credit, reserved and available to the nanodollar, so
+they add up exactly. If the maximum is unaffordable, Generate gives way to **Buy credits** and **Refresh balance**,
+and the form says how much more credit it needs: the shown maximum minus the shown available, so the amounts on screen
+add up and adding that much always covers it. The form keeps its options. **Refresh balance** picks up credit added
+elsewhere, such as a top-up of the shared demo account. An idle tab also refreshes the balance and quote when it
+regains focus. Neither polls.
 
 Registration and the demo seeder grant $1.00 once. The migration appends an opening grant to make each existing
 account's ledger total exactly $1.00, without changing historical charges. Unfinished generations from before

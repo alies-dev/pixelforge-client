@@ -1,5 +1,7 @@
 <?php
 
+use App\Credits\Credits;
+use App\Models\LedgerEntry;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Support\Facades\Hash;
@@ -12,13 +14,15 @@ function demoUser(): User
     return User::query()->where('email', 'demo@pixelforge.test')->sole();
 }
 
-it('seeds only the demo user, with the configured password, any number of times', function () {
+it('seeds only the demo user, with the configured password and one starting credit, any number of times', function () {
     demoUser();
     $demo = demoUser();
 
     expect(User::query()->count())->toBe(1)
         ->and(Hash::check('demo-password', $demo->password))->toBeTrue()
-        ->and($demo->isDemo())->toBeTrue();
+        ->and($demo->isDemo())->toBeTrue()
+        ->and(LedgerEntry::query()->sole()->only(['user_id', 'type', 'amount_n']))
+        ->toBe(['user_id' => $demo->id, 'type' => 'grant', 'amount_n' => Credits::WELCOME]);
 });
 
 it('refuses to seed a demo user without a password', function () {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useForm, useHttp } from '@inertiajs/vue3';
-import { Check, Plus, X } from '@lucide/vue';
+import { Check, Plus, RefreshCw, Wallet, X } from '@lucide/vue';
 import { useIntervalFn } from '@vueuse/core';
 import {
     computed,
@@ -11,17 +11,30 @@ import {
     watch,
 } from 'vue';
 import EstimatePanel from '@/components/generations/EstimatePanel.vue';
+import PriceWithExact from '@/components/generations/PriceWithExact.vue';
 import InputError from '@/components/InputError.vue';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { useEstimate } from '@/composables/useEstimate';
 import { estimate as estimateRoute, store } from '@/routes/generations';
+import type { Money } from '@/types/credits';
 import { QUALITIES, SIZES } from '@/types/generation';
 import type { Estimate, GenerationParams } from '@/types/generation';
 
+const props = defineProps<{
+    availableExact: string;
+    /** What images in progress hold back, to explain a shortfall they cause. */
+    reserved: Money | null;
+    /** A Refresh balance read is in flight. */
+    refreshing: boolean;
+}>();
+
 const emit = defineEmits<{
+    buy: [event: MouseEvent];
+    refreshBalance: [];
     submitStart: [];
     submitFinish: [];
     submitted: [id: string];
@@ -33,7 +46,8 @@ const MAX_REFERENCES = 4;
 // A literal "//" in a component prop breaks vue-tsc's generated code, so the URL lives here.
 const REFERENCE_PLACEHOLDER = 'https://example.com/style.png';
 
-const form = useForm<GenerationParams>({
+// The server can return a balance error, but balance is never part of the submitted data.
+const form = useForm<GenerationParams & { balance?: never }>({
     prompt: '',
     size: '1024x1024',
     quality: 'medium',
@@ -94,13 +108,68 @@ watch(throttledUntil, (until) => {
 const throttledFor = computed(() =>
     Math.max(0, Math.ceil((throttledUntil.value - now.value.getTime()) / 1000)),
 );
+const currentQuote = computed(() =>
+    estimateState.value === 'ready' && quotedFor.value === params.value
+        ? estimate.value
+        : null,
+);
 const canGenerate = computed(
     () =>
         throttledFor.value === 0 &&
-        estimateState.value === 'ready' &&
-        quotedFor.value === params.value &&
+        currentQuote.value?.affordable === true &&
         !form.processing &&
         (!isRepeat.value || allowRepeat.value),
+);
+/**
+ * The quote for these options when the balance cannot cover it. It stays while a quote after a balance change loads,
+ * so Buy credits does not flicker away and back while the page checks the new balance.
+ */
+const shortfall = computed(() => {
+    const quote = quotedFor.value === params.value ? estimate.value : null;
+
+    return quote?.needed ? { quote, needed: quote.needed } : null;
+});
+/** Refresh balance reads the balance, then re-quotes: both count as checking. */
+const checking = computed(
+    () => props.refreshing || estimateState.value === 'loading',
+);
+const actions = useTemplateRef<HTMLElement>('actions');
+const generateButton =
+    useTemplateRef<InstanceType<typeof Button>>('generateButton');
+const repeatButton =
+    useTemplateRef<InstanceType<typeof Button>>('repeatButton');
+const buyButton = useTemplateRef<InstanceType<typeof Button>>('buyButton');
+
+/** The next thing to do, if any is enabled; otherwise the price panel, which says why nothing is. */
+function nextFocus(): HTMLElement | undefined {
+    const next = [generateButton, repeatButton, buyButton]
+        .map((button) => button.value?.$el as HTMLButtonElement | undefined)
+        .find((button) => button?.isConnected && !button.disabled);
+
+    return next ?? (estimatePanel.value?.$el as HTMLElement | undefined);
+}
+
+// Generate and the Buy credits and Refresh balance pair replace each other. When that removes the focused control
+// (a quote after Refresh balance, or one that fails), focus moves on instead of falling back to the page.
+watch(
+    () => shortfall.value !== null,
+    async () => {
+        const focused = document.activeElement;
+
+        if (
+            !(focused instanceof HTMLElement) ||
+            !actions.value?.contains(focused)
+        ) {
+            return;
+        }
+
+        await nextTick();
+
+        if (!focused.isConnected) {
+            nextFocus()?.focus();
+        }
+    },
+    { flush: 'pre' },
 );
 
 function error(field: string): string | undefined {
@@ -119,6 +188,14 @@ watch(params, () => {
     allowRepeat.value = false;
     invalidate();
 });
+
+watch(
+    () => props.availableExact,
+    () => {
+        form.clearErrors('balance');
+        invalidate();
+    },
+);
 
 onScopeDispose(() => throttleClock.pause());
 
@@ -165,7 +242,7 @@ function submit(): void {
             },
             preserveScroll: true,
             onError: (errors) => {
-                if ('quoted_max_n' in errors) {
+                if ('quoted_max_n' in errors || 'balance' in errors) {
                     void refreshNow();
                 }
             },
@@ -224,7 +301,13 @@ async function start(prompt: string): Promise<void> {
     await prefill({ ...form.data(), prompt });
 }
 
-defineExpose({ prefill, start });
+/** Refresh balance: the new balance answers instead of a balance error from an earlier submit. */
+function recheck(): void {
+    form.clearErrors('balance');
+    invalidate();
+}
+
+defineExpose({ prefill, start, recheck });
 </script>
 
 <template>
@@ -370,6 +453,7 @@ defineExpose({ prefill, start });
 
         <!-- On phones the price and the button stay pinned together at the bottom of the screen. -->
         <div
+            ref="actions"
             class="grid gap-2 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:border-t max-md:bg-background/95 max-md:px-4 max-md:pt-3 max-md:pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:shadow-lg max-md:backdrop-blur"
         >
             <button
@@ -390,7 +474,65 @@ defineExpose({ prefill, start });
             >
                 Updating the price…
             </p>
+            <template v-if="shortfall">
+                <Alert
+                    class="border-amber-200 bg-amber-50 text-amber-950 transition-opacity max-md:py-2 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100"
+                    :class="{ 'opacity-60': estimateState === 'loading' }"
+                    :aria-busy="estimateState === 'loading'"
+                >
+                    <Wallet aria-hidden="true" />
+                    <AlertTitle>
+                        Add
+                        <PriceWithExact
+                            :price="shortfall.needed"
+                            detail="Short by"
+                        />
+                        more credit to generate this image
+                    </AlertTitle>
+                    <AlertDescription class="text-xs text-current/80">
+                        <p>
+                            It can cost up to {{ shortfall.quote.max }} and you
+                            have
+                            <PriceWithExact
+                                :price="shortfall.quote.available"
+                            />
+                            available.
+                            <template v-if="reserved">
+                                Images in progress hold
+                                <PriceWithExact :price="reserved" /> until they
+                                finish.
+                            </template>
+                        </p>
+                    </AlertDescription>
+                </Alert>
+                <div class="grid grid-cols-[1fr_auto] gap-2">
+                    <Button
+                        ref="buyButton"
+                        type="button"
+                        size="lg"
+                        aria-haspopup="dialog"
+                        :disabled="form.processing"
+                        @click="emit('buy', $event)"
+                    >
+                        <Plus /> Buy credits
+                    </Button>
+                    <Button
+                        type="button"
+                        size="lg"
+                        variant="outline"
+                        :aria-busy="checking"
+                        :disabled="form.processing"
+                        @click="emit('refreshBalance')"
+                    >
+                        <Spinner v-if="checking" />
+                        <RefreshCw v-else />
+                        {{ checking ? 'Checking…' : 'Refresh balance' }}
+                    </Button>
+                </div>
+            </template>
             <Button
+                v-else
+                ref="generateButton"
                 type="submit"
                 size="lg"
                 :variant="isRepeat ? 'secondary' : 'default'"
@@ -414,7 +556,8 @@ defineExpose({ prefill, start });
                 </template>
             </Button>
             <Button
-                v-if="isRepeat"
+                v-if="isRepeat && !shortfall"
+                ref="repeatButton"
                 type="button"
                 variant="ghost"
                 size="sm"
@@ -440,6 +583,7 @@ defineExpose({ prefill, start });
                 </button>
             </p>
             <InputError :message="error('quoted_max_n')" />
+            <InputError v-if="!shortfall" :message="error('balance')" />
             <InputError v-if="throttledFor > 0" :message="submitMessage" />
         </div>
     </form>

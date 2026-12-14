@@ -47,7 +47,8 @@ function tokens(line: Line): string {
     <section
         aria-live="polite"
         aria-label="Price estimate"
-        class="rounded-lg border bg-muted/30 p-4 text-sm"
+        tabindex="-1"
+        class="rounded-lg border bg-muted/30 p-4 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
         <p v-if="state === 'idle'" class="text-muted-foreground">
             Describe your image to see what it will cost.
@@ -91,6 +92,11 @@ function tokens(line: Line): string {
                         The final price depends on the tokens Pixelforge uses,
                         and failed generations are free.
                     </span>
+                </p>
+                <p class="mt-1 text-muted-foreground">
+                    We reserve up to {{ estimate.max }} until the image
+                    finishes. Only the final charge is deducted; the rest
+                    becomes available again.
                 </p>
             </div>
 

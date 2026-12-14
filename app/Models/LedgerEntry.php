@@ -9,11 +9,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use LogicException;
 
 /**
- * Append-only money movement on a user's account (signed nanodollars).
+ * Append-only money movement on a user's account (signed nanodollars): a charge takes, a grant or a purchase adds.
  *
  * @property int $id
  * @property int|null $user_id
  * @property string|null $generation_id
+ * @property string|null $purchase_id
  * @property string $type
  * @property int $amount_n
  * @property CarbonImmutable $created_at
@@ -22,6 +23,12 @@ use LogicException;
 final class LedgerEntry extends Model
 {
     public const string CHARGE = 'charge';
+
+    /** The starting credit, once per account. */
+    public const string GRANT = 'grant';
+
+    /** A Buy credits pack, once per purchase_id. */
+    public const string PURCHASE = 'purchase';
 
     public const null UPDATED_AT = null;
 

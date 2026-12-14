@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminReportController;
 use App\Http\Controllers\GenerationController;
+use App\Http\Controllers\PurchaseCreditsController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/generations')->name('home');
@@ -18,6 +19,9 @@ Route::middleware('auth')->group(function () {
     Route::get('admin/report', AdminReportController::class)
         ->can('view-admin-report')
         ->name('admin.report');
+    Route::post('credits/purchases', PurchaseCreditsController::class)
+        ->middleware('throttle:10,1,credits.purchase:')
+        ->name('credits.purchase');
 });
 
 require __DIR__.'/settings.php';

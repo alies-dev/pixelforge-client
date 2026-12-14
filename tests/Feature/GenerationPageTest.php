@@ -1,5 +1,6 @@
 <?php
 
+use App\Credits\Credits;
 use App\Enums\GenerationStatus;
 use App\Events\GenerationStatusChanged;
 use App\Jobs\SubmitGeneration;
@@ -13,18 +14,6 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
-
-/** @return array<string, mixed> */
-function workedExample(array $overrides = []): array
-{
-    return [
-        'prompt' => str_repeat('a', 400),
-        'size' => '1536x1024',
-        'quality' => 'high',
-        'reference_images' => ['https://example.com/a.png', 'https://example.com/b.png'],
-        ...$overrides,
-    ];
-}
 
 beforeEach(function () {
     Queue::fake();
@@ -176,7 +165,7 @@ it('says pricing is unavailable instead of guessing', function (Closure $respons
 it('saves the generation with the quoted range and gives it a free slot', function () {
     fakePricing();
     Event::fake([GenerationStatusChanged::class]);
-    $user = User::factory()->create();
+    $user = User::factory()->withCredits(Credits::WELCOME)->create();
 
     $response = $this->actingAs($user)
         ->post('/generations', workedExample(['quoted_max_n' => '467343750']))
@@ -205,7 +194,7 @@ it('refuses to submit at a higher price than the user saw', function () {
 
 it('keeps the lower price when rates dropped after the quote', function () {
     fakePricing();
-    $user = User::factory()->create();
+    $user = User::factory()->withCredits(Credits::WELCOME)->create();
 
     $this->actingAs($user)->post('/generations', workedExample(['quoted_max_n' => '500000000']))->assertSessionHasNoErrors();
 
@@ -221,7 +210,7 @@ it('requires the quoted maximum to submit', function () {
 it('limits submissions to ten per minute per user, without limiting estimates', function () {
     $this->freezeTime();
     fakePricing();
-    $user = User::factory()->create();
+    $user = User::factory()->withCredits(6_000_000_000)->create();
     $payload = workedExample(['quoted_max_n' => '467343750']);
     $this->actingAs($user);
 
@@ -235,7 +224,7 @@ it('limits submissions to ten per minute per user, without limiting estimates', 
     expect($user->generations()->count())->toBe(10);
     $this->postJson('/generations/estimate', workedExample())->assertOk();
 
-    $this->actingAs(User::factory()->create())->post('/generations', $payload)->assertRedirect('/generations');
+    $this->actingAs(User::factory()->withCredits(Credits::WELCOME)->create())->post('/generations', $payload)->assertRedirect('/generations');
     $this->travel(41)->seconds();
     $this->actingAs($user)->post('/generations', $payload)->assertRedirect('/generations');
 });
@@ -274,4 +263,45 @@ it('keeps money records when a user deletes their account', function () {
     expect($generation->refresh()->user_id)->toBeNull()
         ->and($generation->charge_n)->toBe(457_781_250)
         ->and(LedgerEntry::query()->sole()->user_id)->toBeNull();
+});
+
+it('quotes whether the exact maximum is affordable and how much more it needs', function (int $credit, string $available, ?array $needed, bool $inFlight = false) {
+    fakePricing();
+    $user = User::factory()->withCredits($credit)->create();
+    if ($inFlight) {
+        Generation::factory()->for($user)->create();
+    }
+
+    $this->actingAs($user)->postJson('/generations/estimate', workedExample())
+        ->assertOk()
+        ->assertJsonPath('max', '$0.47')
+        ->assertJsonPath('available.amount', $available)
+        ->assertJsonPath('affordable', $needed === null)
+        ->assertJsonPath('needed', $needed);
+})->with([
+    'exactly enough' => [467_343_750, '$0.46', null],
+    'one nanodollar short' => [467_343_749, '$0.46', ['amount' => '$0.01', 'exact' => '$0.000000001']],
+    // Shown amounts add up ($0.47 − $0.45), so the cents can exceed the exact shortfall rounded up on its own.
+    'cents that add up on screen' => [459_900_000, '$0.45', ['amount' => '$0.02', 'exact' => '$0.007443750']],
+    'sub-cent available' => [1, '< $0.01', ['amount' => '$0.47', 'exact' => '$0.467343749']],
+    'legacy reservation exceeds credit' => [467_343_749, '−$0.01', ['amount' => '$0.48', 'exact' => '$0.467343751'], true],
+]);
+
+it('includes the balance and packs and lets polling reload just the balance', function () {
+    $user = User::factory()->withCredits(Credits::WELCOME)->create();
+    Generation::factory()->for($user)->create();
+
+    $this->actingAs($user)->get('/generations')->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('balance.credit', ['amount' => '$1.00', 'exact' => '$1.000000000'])
+        ->where('balance.available', ['amount' => '$0.53', 'exact' => '$0.532656250'])
+        ->where('balance.reserved', ['amount' => '$0.47', 'exact' => '$0.467343750'])
+        ->where('creditPacks', [
+            ['amount_n' => '5000000000', 'label' => '$5.00'],
+            ['amount_n' => '10000000000', 'label' => '$10.00'],
+            ['amount_n' => '25000000000', 'label' => '$25.00'],
+        ])
+        ->reloadOnly('balance', fn (AssertableInertia $reload) => $reload
+            ->where('balance.available.exact', '$0.532656250')
+            ->missing('generations')
+            ->missing('creditPacks')));
 });

@@ -1,15 +1,22 @@
 <script setup lang="ts">
-import type { CancelToken } from '@inertiajs/core';
-import { Head, usePoll } from '@inertiajs/vue3';
+import type { CancelToken, ReloadOptions } from '@inertiajs/core';
+import { Head, router, usePoll } from '@inertiajs/vue3';
 import { ImageIcon } from '@lucide/vue';
-import { usePreferredReducedMotion } from '@vueuse/core';
+import {
+    useDocumentVisibility,
+    useEventListener,
+    usePreferredReducedMotion,
+} from '@vueuse/core';
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import BalanceBar from '@/components/credits/BalanceBar.vue';
+import BuyCreditsDialog from '@/components/credits/BuyCreditsDialog.vue';
 import GenerationCard from '@/components/generations/GenerationCard.vue';
 import GenerationForm from '@/components/generations/GenerationForm.vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { index } from '@/routes/generations';
+import type { Balance, CreditPack } from '@/types/credits';
 import { FINAL_STATUSES } from '@/types/generation';
 import type { Generation } from '@/types/generation';
 
@@ -22,6 +29,8 @@ defineOptions({
 const props = defineProps<{
     generations: Generation[];
     historySize: number;
+    balance: Balance;
+    creditPacks: CreditPack[];
 }>();
 
 const form = useTemplateRef<InstanceType<typeof GenerationForm>>('form');
@@ -32,29 +41,100 @@ const scrollBehavior = computed<ScrollBehavior>(() =>
     reducedMotion.value === 'reduce' ? 'auto' : 'smooth',
 );
 
-const submitting = ref(false);
+const saving = ref(false);
+const buyingCredits = ref(false);
+/** A Refresh balance read, or the read it joined, is in flight. */
+const refreshing = ref(false);
+let buyTrigger: HTMLElement | null = null;
 const shouldPoll = computed(
     () =>
-        !submitting.value &&
-        props.generations.some((g) => !FINAL_STATUSES.includes(g.status)),
+        !saving.value &&
+        (props.balance.reserved !== null ||
+            props.generations.some((g) => !FINAL_STATUSES.includes(g.status))),
 );
 
-let cancelPoll: CancelToken['cancel'] | undefined;
+const visibility = useDocumentVisibility();
+type BalanceRead = { cancel?: CancelToken['cancel']; refreshQuote: boolean };
+/**
+ * At most one read of the balance at a time, from the poll or a manual refresh: two overlapping reads could finish
+ * out of order and let the older props win. A write cancels it.
+ */
+let balanceRead: BalanceRead | undefined;
+
+function readBalance(refreshQuote: boolean): ReloadOptions {
+    const read: BalanceRead = { refreshQuote };
+    balanceRead = read;
+    // Both run once the new props are on the page. A poll keeps the page's validation errors, which routes its
+    // response through onError, so a Refresh balance that joined it must re-quote from there too.
+    const requote = (): void => {
+        if (read.refreshQuote) {
+            form.value?.recheck();
+        }
+    };
+
+    return {
+        only: ['generations', 'balance'],
+        onCancelToken: (token) => (read.cancel = token.cancel),
+        onSuccess: requote,
+        onError: requote,
+        onFinish: () => {
+            if (balanceRead === read) {
+                balanceRead = undefined;
+            }
+
+            if (read.refreshQuote) {
+                refreshing.value = false;
+            }
+
+            resumePoll();
+        },
+    };
+}
 
 // Polls only while something can still change, and pauses in background tabs.
-const poll = usePoll(
-    2500,
-    {
-        only: ['generations'],
-        onCancelToken: (token) => (cancelPoll = token.cancel),
-        onFinish: () => (cancelPoll = undefined),
-    },
-    { autoStart: false, background: 'pause', mode: 'rest' },
-);
+const poll = usePoll(2500, () => readBalance(false), {
+    autoStart: false,
+    background: 'pause',
+    mode: 'rest',
+});
 
-watch(shouldPoll, (active) => (active ? poll.start() : poll.stop()), {
+/** (Re)starts the timer once no read is in flight; the read that finishes calls this again. */
+function resumePoll(): void {
+    if (shouldPoll.value && balanceRead === undefined) {
+        poll.start();
+    }
+}
+
+watch(shouldPoll, (active) => (active ? resumePoll() : poll.stop()), {
     immediate: true,
 });
+
+function refreshBalance(): void {
+    if (saving.value) {
+        return;
+    }
+
+    refreshing.value = true;
+
+    if (balanceRead !== undefined) {
+        balanceRead.refreshQuote = true;
+
+        return;
+    }
+
+    poll.stop();
+    router.reload(readBalance(true));
+}
+
+function refreshOnAttention(): void {
+    if (visibility.value === 'visible' && !shouldPoll.value) {
+        refreshBalance();
+    }
+}
+
+// An idle tab has no poll to notice a purchase from another tab.
+watch(visibility, refreshOnAttention);
+useEventListener('focus', refreshOnAttention);
 
 const announcement = ref('');
 const statuses = new Map(
@@ -108,11 +188,30 @@ watch(
     },
 );
 
-function pauseForSubmit(): void {
-    submitting.value = true;
+function pauseForWrite(): void {
+    saving.value = true;
     poll.stop();
-    // Stopping the timer does not abort a request that could replace the submit redirect's props.
-    cancelPoll?.();
+    // Stopping the timer does not abort a request that could replace the redirect's fresh props.
+    balanceRead?.cancel?.();
+}
+
+function openCheckout(event: MouseEvent): void {
+    if (!saving.value && event.currentTarget instanceof HTMLElement) {
+        buyTrigger = event.currentTarget;
+        buyingCredits.value = true;
+    }
+}
+
+function restoreBuyFocus(event: Event): void {
+    event.preventDefault();
+    // The Buy credits action under the form disappears once the new balance covers the quote: Generate is next.
+    const target = buyTrigger?.isConnected
+        ? buyTrigger
+        : (formSection.value?.querySelector<HTMLElement>(
+              'button[type="submit"]:not(:disabled)',
+          ) ?? formSection.value?.querySelector<HTMLElement>('#buy-credits'));
+    target?.focus();
+    buyTrigger = null;
 }
 
 async function showGeneration(id?: string): Promise<void> {
@@ -167,7 +266,7 @@ function prefill(
 
     <TooltipProvider :delay-duration="150">
         <div
-            class="grid gap-8 p-4 max-md:pb-36 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start"
+            class="grid gap-8 p-4 max-md:pb-56 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start"
         >
             <section
                 ref="formSection"
@@ -177,10 +276,20 @@ function prefill(
                 <h2 id="new-generation" class="mb-4 text-lg font-semibold">
                     New image
                 </h2>
+                <BalanceBar
+                    :balance="balance"
+                    :disabled="saving"
+                    @buy="openCheckout"
+                />
                 <GenerationForm
                     ref="form"
-                    @submit-start="pauseForSubmit"
-                    @submit-finish="submitting = false"
+                    :available-exact="balance.available.exact"
+                    :reserved="balance.reserved"
+                    :refreshing="refreshing"
+                    @buy="openCheckout"
+                    @refresh-balance="refreshBalance"
+                    @submit-start="pauseForWrite"
+                    @submit-finish="saving = false"
                     @submitted="submitted"
                     @view="showGeneration"
                 />
@@ -242,5 +351,13 @@ function prefill(
                 </p>
             </section>
         </div>
+        <BuyCreditsDialog
+            v-model:open="buyingCredits"
+            :packs="creditPacks"
+            :balance="balance"
+            @purchase-start="pauseForWrite"
+            @purchase-finish="saving = false"
+            @restore-focus="restoreBuyFocus"
+        />
     </TooltipProvider>
 </template>

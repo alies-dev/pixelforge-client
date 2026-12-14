@@ -2,20 +2,21 @@
 
 namespace App\Console\Commands;
 
-use App\Enums\GenerationStatus;
-use App\Pixelforge\PixelforgeClient;
 use App\Pricing\Pricing;
+use App\Reports\UsageReconciliation;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 
-/** Compares our exact provider cost per UTC completion day with what Pixelforge billed this key (GET /v1/usage). */
+/**
+ * Compares our exact provider cost per UTC completion day with what Pixelforge billed this key (GET /v1/usage).
+ * One deliberate, fresh request: it neither reuses the admin report's last answer nor counts toward its cap.
+ */
 #[Signature('pixelforge:usage-check {--days=7 : UTC days to compare, ending today}')]
 #[Description('Compare our recorded Pixelforge costs with GET /v1/usage, day by day')]
 final class CheckPixelforgeUsage extends Command
 {
-    public function handle(PixelforgeClient $pixelforge): int
+    public function handle(UsageReconciliation $reconciliation): int
     {
         $days = filter_var($this->option('days'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 92]]);
 
@@ -25,31 +26,21 @@ final class CheckPixelforgeUsage extends Command
             return self::INVALID;
         }
 
-        $end = now()->utc();
-        $start = $end->subDays($days - 1);
-        $theirs = $pixelforge->usage($start->toDateString(), $end->toDateString());
-
-        /** @var array<string, int> $ours */
-        $ours = DB::table('generations')
-            ->where('status', GenerationStatus::Succeeded)
-            ->where('completed_at', '>=', $start->startOfDay())
-            ->selectRaw('completed_at::date::text AS day, SUM(provider_cost_n)::bigint AS cost')
-            ->groupBy('day')
-            ->pluck('cost', 'day')
-            ->all();
-
+        $to = now()->utc()->startOfDay();
+        $from = $to->subDays($days - 1);
         $rows = [];
         $differences = 0;
 
-        foreach (array_unique([...array_keys($theirs), ...array_keys($ours)]) as $day) {
-            $oursUsd = Pricing::exactUsd($ours[$day] ?? 0);
-            $theirsUsd = $theirs[$day] ?? '(not reported)';
-            $matches = $oursUsd === $theirsUsd;
-            $differences += $matches ? 0 : 1;
-            $rows[] = [$day, $theirsUsd, $oursUsd, $matches ? 'MATCH' : 'DIFF'];
+        foreach ($reconciliation->compare($from, $to) as $day) {
+            $differences += $day['matches'] ? 0 : 1;
+            $rows[] = [
+                $day['date'],
+                $day['theirs'] === null ? '(not reported)' : Pricing::exactUsd($day['theirs']),
+                Pricing::exactUsd($day['ours']),
+                $day['matches'] ? 'MATCH' : 'DIFF',
+            ];
         }
 
-        sort($rows);
         $this->table(['UTC day', 'Pixelforge', 'Ours', ''], $rows);
 
         if ($differences > 0) {

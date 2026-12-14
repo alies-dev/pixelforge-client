@@ -20,6 +20,11 @@ const handleLogout = () => {
     router.flushAll();
 };
 
+/** Signed out and on a guest page: drop the history key here too, besides that page's own clearHistory. */
+const clearHistory = () => {
+    router.clearHistory();
+};
+
 defineProps<Props>();
 </script>
 
@@ -44,6 +49,7 @@ defineProps<Props>();
             class="block w-full cursor-pointer"
             :href="logout()"
             @click="handleLogout"
+            :on-success="clearHistory"
             as="button"
             data-test="logout-button"
         >

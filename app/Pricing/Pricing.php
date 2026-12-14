@@ -85,6 +85,15 @@ final class Pricing
     }
 
     /**
+     * The exact nanodollars of a USD string such as GET /v1/usage's "0.455380000". Like tokenCost, it never rounds:
+     * an amount finer than a nanodollar throws.
+     */
+    public static function nanodollars(string $usd): int
+    {
+        return BigDecimal::of($usd)->withPointMovedRight(9)->toScale(0, RoundingMode::Unnecessary)->toInt();
+    }
+
+    /**
      * "$0.47" for display. Estimates floor the min and ceil the max so "at most" is never understated.
      * A positive amount that would show as $0.00 shows as "< $0.01" instead, so nothing looks free that isn't.
      */
@@ -95,11 +104,18 @@ final class Pricing
         return $nanodollars > 0 && $cents->isZero() ? '< $0.01' : "\${$cents}";
     }
 
-    /** "≈ $0.43" for a charge, marked approximate when cents hide part of the exact amount. */
+    /**
+     * "≈ $0.43" for a charge, marked approximate when cents hide part of the exact amount. A loss reads "≈ −$0.07",
+     * and a loss below a cent "> −$0.01".
+     */
     public static function approximateUsd(int $nanodollars): string
     {
-        $usd = self::usd($nanodollars, RoundingMode::HalfUp);
+        $usd = self::usd(abs($nanodollars), RoundingMode::HalfUp);
 
-        return $nanodollars % 10_000_000 === 0 || str_starts_with($usd, '<') ? $usd : "≈ {$usd}";
+        if ($nanodollars < 0) {
+            $usd = str_starts_with($usd, '<') ? '> −$0.01' : "−{$usd}";
+        }
+
+        return $nanodollars % 10_000_000 === 0 || str_starts_with($usd, '<') || str_starts_with($usd, '>') ? $usd : "≈ {$usd}";
     }
 }

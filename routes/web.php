@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminReportController;
 use App\Http\Controllers\GenerationController;
 use Illuminate\Support\Facades\Route;
 
@@ -14,6 +15,9 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:120,1')
         ->name('generations.estimate');
     Route::get('generations/{generation}/image', [GenerationController::class, 'image'])->name('generations.image');
+    Route::get('admin/report', AdminReportController::class)
+        ->can('view-admin-report')
+        ->name('admin.report');
 });
 
 require __DIR__.'/settings.php';

@@ -47,4 +47,9 @@ final class UserFactory extends Factory
             'two_factor_confirmed_at' => now(),
         ]);
     }
+
+    public function operator(): static
+    {
+        return $this->state(['is_operator' => true]);
+    }
 }

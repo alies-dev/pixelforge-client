@@ -116,7 +116,30 @@ it('marks a charge approximate only when cents hide part of it', function (int $
     'rounded up' => [436_000_000, '≈ $0.44'],
     'exact cents' => [430_000_000, '$0.43'],
     'sub-cent' => [4_999_999, '< $0.01'],
+    'loss in exact cents' => [-430_000_000, '−$0.43'],
+    'loss rounded away from zero' => [-436_000_000, '≈ −$0.44'],
+    'loss below a cent' => [-4_999_999, '> −$0.01'],
+    'smallest loss' => [-1, '> −$0.01'],
 ]);
+
+it('parses an exact USD amount into nanodollars', function (string $usd, int $nanodollars) {
+    expect(Pricing::nanodollars($usd))->toBe($nanodollars);
+})->with([
+    'zero' => ['0.000000000', 0],
+    'one nanodollar' => ['0.000000001', 1],
+    'a usage day' => ['0.455380000', 455_380_000],
+    'above a dollar' => ['1.416690000', 1_416_690_000],
+    'fewer decimals' => ['12.5', 12_500_000_000],
+    'large and exact' => ['9000.000000001', 9_000_000_000_001],
+]);
+
+it('reads back every amount it prints', function (int $nanodollars) {
+    expect(Pricing::nanodollars(Pricing::exactUsd($nanodollars)))->toBe($nanodollars);
+})->with([0, 1, 999_999_999, 1_000_000_000, 123_456_789_012_345_678]);
+
+it('refuses to round an amount finer than a nanodollar', function () {
+    Pricing::nanodollars('0.0000000001');
+})->throws(RoundingNecessaryException::class);
 
 it('serializes the estimate for display: outward cents, exact amounts, and all-in lines per token type', function () {
     $shown = Pricing::estimate(livePrices(), str_repeat('a', 400), 'high', '1536x1024', 2)->toArray();

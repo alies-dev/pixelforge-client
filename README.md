@@ -6,8 +6,9 @@ each generation live, and pay exactly what Pixelforge charged plus 25%, never mo
 Failed generations are free. Webhooks are verified and applied exactly once, whatever the delivery order.
 
 - **Deployed app:** https://pixelforge-client-production-cax8d2.laravel.cloud
-- **Demo account:** `demo@pixelforge.test` / `pixelforge-demo-2026`. It can generate images; its email, password and
-  security settings are read-only. Or register your own account (no email verification).
+- **Demo account:** `demo@pixelforge.test` / `pixelforge-demo-2026`. It can generate images and open the
+  [admin report](#admin-report); its email, password and security settings are read-only. Or register your own account
+  (no email verification).
 
 ## Run it locally
 
@@ -52,6 +53,7 @@ Scheduler (every minute) ─ pixelforge:reconcile ─► GET /v1/generations/{id
                                                    retry image copies, fill free slots
 GenerationLifecycle (after commit) ─► GenerationStatusChanged, EstimateExceeded, CopyGenerationImage, FillPixelforgeSlots
 Browser ◄─ usePoll every 2.5 s (only the history prop, only while something is in flight, paused in background tabs)
+Operator ─ GET /admin/report ─► SpendReport (one aggregate over generations); deferred: UsageReconciliation ─► GET /v1/usage
 ```
 
 ### Two tables carry the money
@@ -76,9 +78,10 @@ A third table, `webhook_events`, keeps every signed event once with its full pay
 
 ### Money
 
-All amounts are integer **nanodollars** (`bigint`, 1 USD = 10^9 n$). `brick/math` does the decimal steps in
-`App\Pricing\Pricing`, the only class with money math. The browser does no money math: the server sends display
-strings.
+All amounts are integer **nanodollars** (`bigint`, 1 USD = 10^9 n$). `App\Pricing\Pricing` is the boundary for decimals
+and rounding: `brick/math` turns rates and USD strings into nanodollars there, and every rounded display string comes
+from it. Elsewhere money is only added and subtracted as integers. The browser does no money math: the server sends
+display strings.
 
 - **Provider cost** is `Σ tokens × rate / 10^6` from the generation's own `rates` and `usage`, never from current
   pricing. It must be a whole number of nanodollars; a sub-nanodollar amount throws instead of rounding silently,
@@ -99,7 +102,8 @@ strings.
   server refuses with "Prices changed, review the new estimate" instead of storing a guarantee nobody saw.
 - **Billing day**: `completed_at` is Pixelforge's completion time (UTC), the day `GET /v1/usage` bills on.
   `php artisan pixelforge:usage-check --days=7` compares our provider cost per UTC day with `GET /v1/usage` to the
-  nanodollar, prints MATCH or DIFF for each day, and exits non-zero on a difference.
+  nanodollar, prints MATCH or DIFF for each day, and exits non-zero on a difference. The admin report shows the same
+  comparison.
 
 ### Status only moves forward
 
@@ -125,10 +129,11 @@ submit, after every final status, and every minute.
 Pixelforge's own `429 concurrency_limit_exceeded` would also keep us at 3, so the local gate exists for the **request
 budget**: 60 requests per minute per account, retries included. With `Retry-After: 5`, every waiting job polling for a
 slot would cost 12 requests a minute; five of them would use up the budget that the local and the deployed app share.
-With the gate, three slots turning over every 10 seconds imply about 18 creates per minute, plus retries and up to
-three reconciler polls. This is an estimate, not a bound: instant rejections free slots faster and other keys share
-the quota. Pixelforge's rate limit remains the backstop. History polling uses our database, and estimates use cached
-public pricing. Concurrent requests on a cold cache can fetch pricing more than once.
+With the gate, three slots turning over every 10 seconds imply about 18 creates per minute, plus retries, up to
+three reconciler polls and at most ten usage checks from the admin report. This is an estimate, not a bound: instant
+rejections free slots faster and other keys share the quota. Pixelforge's rate limit remains the backstop. History
+polling uses our database, and estimates use cached public pricing. Concurrent requests on a cold cache can fetch
+pricing more than once.
 
 ### Submitting
 
@@ -204,6 +209,67 @@ rejected settings, the time until the daily limit resets, **Try again** after tr
 created until the user presses Generate. An empty history offers three starter prompts that fill the form and show the
 price at once.
 
+### Admin report
+
+`/admin/report` is for operators. For each UTC day and each user it shows what users were charged, the recorded
+provider cost, and the profit, with day totals, per-user totals and a grand total. Opening it without dates redirects to
+the last 30 days with both dates in the URL, so every later check covers the days on screen, even after midnight UTC.
+Presets cover 7, 30 and 92 days.
+
+- **One source of numbers**: `SpendReport` runs one aggregate over succeeded generations, grouped by the UTC day of
+  Pixelforge's `completed_at` and by user. Within a request the table, the totals and our side of the comparison come
+  from the same aggregate, and so does `pixelforge:usage-check`. Charged is `generations.charge_n` and profit is
+  charge minus provider cost, as recorded: never 25% recomputed, because every charge was rounded up on its own and
+  may be capped at its quote. A charge capped below its cost shows as a loss (`≈ −$0.07`).
+- **Display**: cells show cents with the exact amount in a tooltip, like the rest of the app. Totals are summed in
+  nanodollars and formatted once, so a column of rounded cells need not add up to its rounded total. Users are named
+  by name and `#id`, never by email. Deleted accounts keep their money (`user_id` becomes null) and appear as one
+  "Deleted users" row per day, so every total still adds up.
+- **Checked against Pixelforge**: the comparison with `GET /v1/usage` loads in a second request (an Inertia deferred
+  prop), so a slow or failing Pixelforge never holds back our numbers. While a slow check is pending the page says it
+  is asking Pixelforge, then shows the verdict; a check that fails or is refused says "Not checked". That request, and
+  every "Check again", also re-sends the report it compared, so the verdict always describes the numbers next to it
+  ("our records as of …"). A new visit to the report cancels checks still loading, disables "Check again" until it
+  finishes, and cancels any check left just before its own response is applied, so a late answer cannot bring an
+  older table back. It lists each day with usage in exact nine-decimal amounts and the verdict. When a day differs and
+  generations are in flight, it also shows how many: a count across all dates of submitting, queued and processing
+  generations, not proof of the cause. Pixelforge can bill a successful generation before it shows up in our records,
+  so a difference on a recent day can be temporary. A day only Pixelforge billed is listed with our side at zero.
+  An answer without exactly one row for every requested day (a day left out or listed twice) is shown as unchecked,
+  not as a match.
+- **Request budget**: every usage request counts toward the 60 per minute that submissions and the reconciler share.
+  The page reuses Pixelforge's last answer for up to 60 seconds, but only for the same range while our numbers for it
+  are unchanged, so a reused answer can delay a verdict but never invent a difference. `UsageCheckBudget` admits at
+  most 10 new requests in any 60 seconds, across all web workers. Like the slot gate, it decides and reserves in a
+  short Postgres transaction holding an advisory lock, with its state in the database cache store on that same
+  connection, so a slow worker cannot lose the lock halfway; failed requests count at Pixelforge too, so the slot is
+  reserved before sending, and HTTP happens after the commit. If the lock is not free within two seconds, the check
+  shows as unchecked. After a `429` (stored the same way) it sends nothing until `Retry-After` has passed. Storing
+  that pause is best effort: if the lock is busy for two seconds it logs a warning and the pause is lost, so other
+  workers may check sooner, still within the rolling cap; the provider request is never retried. When it refuses, the
+  page shows our numbers and when to try again. The CLI always asks Pixelforge, without the cache or the cap, and
+  reads our records only after the answer arrives, so a success recorded meanwhile is on both sides.
+- **Range**: at most 92 days, the most one usage request covers. A longer range is refused with a message naming the
+  limit: the form keeps what was typed and shows the message. A refused URL goes back to the report it came from, or
+  to the last 30 days when it came from anywhere else, with the same message.
+
+**Operator access** is a `users.is_operator` flag behind the `view-admin-report` gate. It is not fillable, so no
+request can set it; `php artisan operator:grant {email}` (and `--revoke`) and the seeder do. A list of operator emails
+in config was rejected: with open registration and unverified emails, anyone could register a listed address first.
+
+**Browser history**: Inertia keeps each visited page's props in the browser history, which Back renders without a
+request. `HandleInertiaRequests` encrypts the history of every page a signed-in user sees, whichever route renders
+it, and every page a guest sees (login, register, password reset, two-factor challenge) clears the history, which
+drops the key. Signing out always lands on such a page, so Back after signing out cannot show another user's prompts
+or spend, even if another request rendered a guest page first; the logout link also clears it in the browser. The key
+lives in the tab's `sessionStorage`, so this holds for the tab that signs out, not for other tabs already open, and
+the encryption needs HTTPS or a loopback origin, which Web Crypto requires.
+
+On the deployed app, the shared demo account is the operator, so reviewers open the report with the login above.
+This is a deliberate simplification for the review: everyone with that login sees every user's spend (by name and
+id). In production, operators would have their own accounts (or sign in through SSO) with two-factor
+authentication, the report would be audit-logged, and the demo account would stay a plain customer.
+
 ### Seams for what comes next
 
 - `GenerationStatusChanged` is dispatched after every committed change and already defines `broadcastOn()` and
@@ -213,8 +279,9 @@ price at once.
 - `AnalyticsSink` (bound to `LogAnalyticsSink`) receives status changes and estimate overruns through the
   `RecordAnalytics` listener. A ClickHouse sink is a new class and a binding change; make the listener queued so webhooks
   stay fast. Postgres stays the money source of truth.
-- **Admin report**: `SELECT completed_at::date, user_id, SUM(charge_n), SUM(provider_cost_n), SUM(charge_n - provider_cost_n)
-  FROM generations WHERE status = 'succeeded' GROUP BY 1, 2`, on the same day basis as `/v1/usage`. No migration.
+- **Admin report columns**: a column such as purchased credits is one property, one term in `SpendTotals::plus()` and
+  one key in `toArray()`, a second aggregate folded into `SpendReport` with `plus()`, and one entry in `SPEND_COLUMNS`.
+  The query over generations, the comparison, the controller and the gate stay as they are.
 - **Balances**: purchases insert `purchase (+n)` ledger rows; `CreateGeneration` locks the user, checks the balance
   against `estimate_max_n` and inserts a `hold`; the lifecycle inserts a `release` on a final status. `UNIQUE
   (generation_id, type)` already makes each of them once only. Existing rows need no migration.
@@ -252,12 +319,17 @@ price at once.
    worker's PHP needs the `pcntl` extension, otherwise job timeouts are not enforced; the timeout must stay below the
    60 s submission lock lease (the job itself sets 30 s). Keep the smallest cluster always on during the review (a cold
    start can miss the first webhook's deadline; it is retried, but the scheduler should keep running).
-5. Deploy commands: `php artisan migrate --force`. Then run `php artisan db:seed --force` once from the Cloud console.
+5. Deploy commands: `php artisan migrate --force`. On a fresh install, run `php artisan db:seed --force` once from the
+   Cloud console: it creates the demo user and makes it an operator. On an existing deployment the migration leaves
+   everyone a non-operator; grant the demo account with `php artisan operator:grant demo@pixelforge.test` (or any
+   other account by email). Re-running the seeder resets the demo name and password and grants it again, even after
+   `--revoke`.
 6. In the Pixelforge dashboard, set the key's webhook URL to `https://<app>/webhooks/pixelforge` and press "Send test
    event" (expect `204`).
 7. Sign in as the demo user and create the demo generations through the UI: `[succeed]` with reference images,
    `[fail]`, `[blocked]`, `[slow]`, `[duplicate]`, a Unicode prompt, and five at once to show the slot queue.
-8. `php artisan pixelforge:usage-check` should print MATCH for every day.
+8. `php artisan pixelforge:usage-check` should print MATCH for every day, and `/admin/report` should say every day
+   matches to the nanodollar.
 
 ## Code map
 
@@ -268,8 +340,10 @@ price at once.
 | `app/Generations/GenerationLifecycle`                                               | The only place a status changes: forward only, locked, charged once           |
 | `app/Generations/{CreateGeneration,FillPixelforgeSlots,FailureReason}`              | Quote and save; hand out the 3 slots; user copy for failures                  |
 | `app/Jobs/{SubmitGeneration,CopyGenerationImage}`                                   | POST with capped waiting; keep our own PNG                                    |
-| `app/Console/Commands/{ReconcileGenerations,CheckPixelforgeUsage}`                  | The every-minute fallback; the `/v1/usage` comparison                         |
+| `app/Console/Commands/{ReconcileGenerations,CheckPixelforgeUsage,GrantOperator}`    | The every-minute fallback; the `/v1/usage` comparison; operator access        |
+| `app/Reports/{SpendReport,SpendTotals,UsageReconciliation,UsageCheckBudget}`        | The report aggregate, money cells, `/v1/usage` comparison and request budget  |
 | `app/Http/Controllers/{GenerationController,PixelforgeWebhookController}`           | The page, estimate, submit and image; the webhook                             |
+| `app/Http/Controllers/AdminReportController`, `resources/js/pages/admin/Report.vue` | The admin report page                                                         |
 | `app/Http/Middleware/{VerifyPixelforgeSignature,ProtectDemoAccount}`                | Webhook signatures; read-only demo settings                                   |
 | `resources/js/pages/generations/Index.vue`, `resources/js/components/generations/*` | The page, form, price panel and history cards                                 |
 | `tests/Concurrency`                                                                 | Real parallel processes racing on one row and on the slots                    |
